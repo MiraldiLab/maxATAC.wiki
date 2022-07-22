@@ -9,6 +9,8 @@ The goals for this wiki are to:
 3) Show example inputs/outputs from each of the functions.
 4) Describe tests used to make sure the code is functioning.
 
+This walkthrough is intended to guide the user from start to finish on how to run all aspects of maxATAC.
+
 ## Pages
 
 1) [Prepare Overview](pages/prepare/prepare.md)
