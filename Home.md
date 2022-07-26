@@ -14,7 +14,7 @@ This walkthrough is intended to guide the user from start to finish on how to ru
 ## Pages
 
 1) [Prepare Overview](pages/prepare/prepare.md)
-   1) [ATAC-seq Data Processing](pages/prepare/atac_data_processing.md)
+   1) [ATAC-seq Data Processing](pages/atac/figures/ATAC-seq-Data-Processing.md)
 2) [Normalization Overview](pages/normalization/normalization.md)
 3) [Averaging Overview](pages/average/average.md)
 4) [Training Overview](pages/training/training.md)
