@@ -28,7 +28,7 @@ The ATAC-seq experiments used for training maxATAC models are generated using th
 
 ATAC-seq data analysis benefits from PE sequencing because open regions of chromatin can fall in repetitive regions or regions with structural variations. Using SE reads would increase the total sequencing depth required to achieve the same coverage as PE sequencing. One major contributor to this problem is that SE reads (35-100 bp) are harder to place with modern aligners, especially in regions containing repetitive and structural variants (Figure 1). PE sequencing helps in these cases by providing information about fragment size that can help alignment algorithms more accurately place the reads.
 
-![PE](https://github.com/MiraldiLab/maxATAC/wiki/pages/atac/figures/Paired_end_sequencing.png)
+![PE](https://github.com/MiraldiLab/maxATAC/wiki/figures/Paired_end_sequencing.png)
 
 <figcaption align = "center"><i>Fig.1 - Paired-end sequencing can resolve multi-mapped reads due to repeat elements in the genome. <b>(Top)</b> Single-end reads only sequence one end (red squares) of the DNA fragment (dashed yellow line). This ~35-100 bp sequence can map multiple locations if they fall within repeat elements. <b>(Bottom)</b> Paired-end sequencing sequences both ends of the DNA fragment(red and blue squares). The size of the fragment (solid yellow line) can help alignment algorithms resolve hard to place reads.</i></figcaption>
 
@@ -75,7 +75,7 @@ This section focuses on downloading the samples that were derived from ENCODE.
 
 The `BIO_REP` column in the maxATAC metadata corresponds to the individual experimental biological replicate. ENCODE samples in our meta data are labeled by the experiment accession. For example, the entry `ENCSR422SUG_1` corresponds to the experiment [`ENCSR422SUG`](https://www.encodeproject.org/experiments/ENCSR422SUG/).
 
-![ENCODE Experiment Summary for ENCSR422SUG](https://github.com/MiraldiLab/maxATAC/wiki/pages/atac/figures/ENCODE_experiment_summary.png)
+![ENCODE Experiment Summary for ENCSR422SUG](https://github.com/MiraldiLab/maxATAC/wiki/figures/ENCODE_experiment_summary.png)
 <figcaption align = "center"><i>Fig.2 - Example Experiment Summary for sample ENCSR422SUG. <b>(Blue)</b> The experiment for ENCSR422SUG. <b>(Red)</b>There are two isogenic replicates that have accession IDs that are found in the TECH_REP column of the maxATAC data table.</i></figcaption>
 
 </p>

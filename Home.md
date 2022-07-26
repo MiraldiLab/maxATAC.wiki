@@ -13,11 +13,11 @@ This walkthrough is intended to guide the user from start to finish on how to ru
 
 ## Pages
 
-1) [Prepare Overview](pages/prepare/prepare.md)
-   1) [ATAC-seq Data Processing](pages/atac/figures/ATAC-seq-Data-Processing.md)
-2) [Normalization Overview](pages/normalization/normalization.md)
-3) [Averaging Overview](pages/average/average.md)
-4) [Training Overview](pages/training/training.md)
-5) [Prediction Overview](pages/prediction/prediction.md)
-6) [Benchmarking Overview](pages/benchmarking/benchmarking.md)
-7) [Variants Overview](pages/variants/variants.md)
+1) [ATAC-seq Data Processing](ATAC-seq-Data-Processing.md)
+2) [Prepare Overview](prepare.md)
+3) [Normalization Overview](normalization.md)
+4) [Averaging Overview](average.md)
+5) [Training Overview](training.md)
+6) [Prediction Overview](prediction.md)
+7) [Benchmarking Overview](benchmarking.md)
+8) [Variants Overview](variants.md)
