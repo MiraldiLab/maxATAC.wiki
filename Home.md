@@ -13,11 +13,11 @@ This walkthrough is intended to guide the user from start to finish on how to ru
 
 ## Pages
 
-1) [ATAC-seq Data Processing](ATAC-seq-Data-Processing.md)
-2) [Prepare Overview](prepare.md)
-3) [Normalization Overview](normalization.md)
-4) [Averaging Overview](average.md)
-5) [Training Overview](training.md)
-6) [Prediction Overview](prediction.md)
-7) [Benchmarking Overview](benchmarking.md)
-8) [Variants Overview](variants.md)
+1) [ATAC-seq Data Processing](https://github.com/MiraldiLab/maxATAC/wiki/ATAC-seq-Data-Processing)
+2) [Prepare Overview](https://github.com/MiraldiLab/maxATAC/wiki/prepare)
+3) [Averaging Overview](https://github.com/MiraldiLab/maxATAC/wiki/average)
+4) [Normalization Overview](https://github.com/MiraldiLab/maxATAC/wiki/normalization)
+5) [Training Overview](https://github.com/MiraldiLab/maxATAC/wiki/training)
+6) [Prediction Overview](https://github.com/MiraldiLab/maxATAC/wiki/prediction)
+7) [Benchmarking Overview](https://github.com/MiraldiLab/maxATAC/wiki/benchmarking)
+8) [Variants Overview](https://github.com/MiraldiLab/maxATAC/wiki/variants)
