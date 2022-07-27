@@ -2,21 +2,21 @@
 
 There are many ATAC-seq data processing pipelines available. For example:
 
-* `TOBIAS`
-* `PEPATAC`
-* `ATACQC`
-* `HINT-ATAC`
+* [`TOBIAS`](https://github.com/loosolab/TOBIAS)
+* [`PEPATAC`](http://pepatac.databio.org/en/latest/)
+* [`ATACseqQC`](https://bioconductor.org/packages/release/bioc/html/ATACseqQC.html)
+* [`HINT-ATAC`](https://reg-gen.readthedocs.io/en/latest/hint/introduction.html)
 
-The above methods use about the same approach for processing ATAC-seq, but do not include the sequencing depth normalization of slopped Tn5 signal, removal of blacklist regions (specific to ATAC-seq), or min-max normalization.
+Additionally, an interactive tutorial on how to process ATAC-seq data is available from the [Galaxy Project Github page](https://galaxyproject.github.io/training-material/topics/epigenetics/tutorials/atac-seq/tutorial.html). All the methods mentioned use about the same approach for processing ATAC-seq, but do not include all of the steps to generate an ATAC-seq signal track that is normalized for maxATAC.
 
-This walkthrough details the steps that are necessary for processing ATAC-seq data for use with maxATAC. The overall workflow is implemented in several ways:
+This walkthrough details the steps that are necessary for retrieving and processing ATAC-seq data for use with maxATAC.
 
-1) The `maxATAC prepare` function to process BAM files
-2) [snakeATAC](https://github.com/tacazares/snakeATAC), a snakemake pipeline for ATAC-seq
-3) A [common workflow language](https://github.com/Barski-lab/workflows/blob/master/devel/miraldi/atacseq-pe-bowtie2.cwl) pipeline for ATAC-seq
-4) A [primitive](https://github.com/MiraldiLab/maxATAC_data/blob/main/scripts/ATAC/ATAC_bowtie2_pipeline.sh) shell script
+The overall workflow is implemented in several ways:
 
-The sections below describe the logic behind each step in the processing of ATAC-seq data.
+1) The `maxATAC prepare` function to process BAM files to bigwigs.
+2) [snakeATAC](https://github.com/tacazares/snakeATAC), a snakemake pipeline for ATAC-seq.
+3) A [common workflow language](https://github.com/Barski-lab/workflows/blob/master/devel/miraldi/atacseq-pe-bowtie2.cwl) pipeline for ATAC-seq.
+4) A [simple](https://github.com/MiraldiLab/maxATAC_data/blob/main/scripts/ATAC/ATAC_bowtie2_pipeline.sh) shell script.
 
 ## Data Requirements
 
@@ -30,9 +30,7 @@ ATAC-seq data analysis benefits from PE sequencing because open regions of chrom
 
 ![PE](https://github.com/MiraldiLab/maxATAC/wiki/figures/Paired_end_sequencing.png)
 
-<figcaption align = "center"><i>Fig.1 - Paired-end sequencing can resolve multi-mapped reads due to repeat elements in the genome. <b>(Top)</b> Single-end reads only sequence one end (red squares) of the DNA fragment (dashed yellow line). This ~35-100 bp sequence can map multiple locations if they fall within repeat elements. <b>(Bottom)</b> Paired-end sequencing sequences both ends of the DNA fragment(red and blue squares). The size of the fragment (solid yellow line) can help alignment algorithms resolve hard to place reads.</i></figcaption>
-
-</p>
+<figcaption align = "center"><i>Fig.1 - Paired-end sequencing can resolve multi-mapped reads due to repeat elements in the genome. <b>(Top)</b> Single-end reads only sequence one end (red squares) of the DNA fragment (dashed yellow line). This ~35-100 bp sequence can map multiple locations if they fall within repeat elements. <b>(Bottom)</b> Paired-end sequencing sequences both ends of the DNA fragment(red and blue squares). The size of the fragment (solid yellow line) can help alignment algorithms resolve hard to place reads.</i></figcaption></p>
 
 #### Paired-end sequencing can be used to identify nucleosome positions
 
@@ -44,14 +42,18 @@ ___
 
 Millions of next generation experiments have been performed across the world and deposited in public databases for free use by other scientists. Often, you will find yourself wanting to retrieve experimental data that might have been performed by another group to compare or supplement your own work. The quick access to sequencing data for use across the world is a hallmark of the National Center for Biotechnology Information ([NCBI](https://www.ncbi.nlm.nih.gov/)) databases such the short read archive ([SRA](https://www.ncbi.nlm.nih.gov/sra)) and gene expression omnibus ([GEO](https://www.ncbi.nlm.nih.gov/geo/)) [@Wheeler2008].
 
-GEO is a database that catalogues experimental data such as sequencing data, data analysis, and expression data related to the study of gene expression grouped by project[@Wheeler2008]. The GEO database helps organize sequencing data into coherent experiments and projects that are labeled by an accession that starts with the prefix `GSM` or `GSE`. Most GEO entries will link to an entry in the SRA database of raw sequencing data that was used in the experiments.
+GEO is a database that catalogues experimental data such as sequencing data, data analysis, and expression data related to the study of gene expression grouped by project[@Wheeler2008]. The GEO database helps organize sequencing data into coherent experiments and projects that are labeled by an accession that starts with the prefix `GSM` or `GSE`. 
 
-Sometimes the experimental sequencing data is not included in GEO. In addition to these databases, there have been other large-scale efforts to generate and curate genomics data. We will use data from the Encyclopedia of DNA Elements ([ENCODE](https://www.encodeproject.org/)) [@Abascal2020] to supplement data available from GEO. The ENCODE data are QC'd, annotated, and reproducibility processed compared to data randomly generated and dumped in GEO. There is also overlap between the two databases, but sometimes there is a lag in deposits and annotations.
+Most GEO entries will link to an entry in the SRA database of raw sequencing data that was used in the experiments. We use the GEO database to identify the raw sequencing data in the form of a `.sra` file that are stored in the SRA database.
+
+The `.sra` files represent the raw data associated with a `SRR` ID record. We consider these to be technical replicates. The `SRX` ID is used to organize the may `SRR` IDs that can be associated with an experiment. We consider the `SRX` ID the biological replicate. 
+
+In addition to GEO, we will use data from the Encyclopedia of DNA Elements ([ENCODE](https://www.encodeproject.org/)) [@Abascal2020] to supplement annotations available from GEO. The ENCODE data are QC'd, annotated, and reproducibility processed compared to data randomly generated and dumped in GEO. There is also overlap between the two databases, but sometimes there is a lag in deposits and annotations.
 
 **In this section, we will:**
 
-1) Identify a maxATAC model that we are interested in that has at least 3 cell types for training.
-2) We will then use GEO and ENCODE to find the publicly available OMNI ATAC-seq data for download.
+1) Identify a maxATAC ATAC-seq sample that we are interested in.
+2) We will then use GEO and ENCODE to find the publicly available OMNI ATAC-seq raw data for download.
 3) Finally, we will download the sequencing data in `.sra` format from the SRA database and convert the reads to a `.fastq` file. A `.sra` file is an archival format of next generation sequencing data used by NCBI to store the output of sequencing machines.
 
 ### Curating ATAC-seq data from maxATAC metadata
@@ -76,18 +78,16 @@ This section focuses on downloading the samples that were derived from ENCODE.
 The `BIO_REP` column in the maxATAC metadata corresponds to the individual experimental biological replicate. ENCODE samples in our meta data are labeled by the experiment accession. For example, the entry `ENCSR422SUG_1` corresponds to the experiment [`ENCSR422SUG`](https://www.encodeproject.org/experiments/ENCSR422SUG/).
 
 ![ENCODE Experiment Summary for ENCSR422SUG](https://github.com/MiraldiLab/maxATAC/wiki/figures/ENCODE_experiment_summary.png)
-<figcaption align = "center"><i>Fig.2 - Example Experiment Summary for sample ENCSR422SUG. <b>(Blue)</b> The experiment for ENCSR422SUG. <b>(Red)</b>There are two isogenic replicates that have accession IDs that are found in the TECH_REP column of the maxATAC data table.</i></figcaption>
-
-</p>
+<figcaption align = "center"><i>Fig.2 - Example Experiment Summary for sample ENCSR422SUG. <b>(Blue)</b> The experiment for ENCSR422SUG. <b>(Red)</b>There are two isogenic replicates that have accession IDs that are found in the TECH_REP column of the maxATAC data table.</i></figcaption></p>
 
 ***NOTE***: The accession IDs found in the maxATAC metatable have the suffix `_1` or `_2` next to the ENCODE experimental ID to denote that we consider those entries to be biological replicates. The ENCODE definition of biological replicate is described below:
 
 [ENCODE Data Standards](https://www.encodeproject.org/data-standards/terms/)
 
 > Biological replication – Replication on two distinct biosamples on which the same experimental protocol was performed. For example, on different growths, two different knockdowns, etc.
-> 
+>
 > Isogenic replication – Biological replication. Two replicates from biosamples derived from the same human donor or model organism strain. These biosamples have been treated separately (i.e. two growths, two separate knockdowns, or two different excisions).
-
+>
 > Technical replication – Two replicates from the same biosample, treated identically for each replicate (e.g. same growth, same knockdown).
 
 The maxATAC metadata breaks the single ENCODE bioreplicate into two bioreplicates based on the available isogenic replicates (Figure 2; red box). For example, with experiment `ENCSR422SUG`, the isogenic replicate `ENCBS105SMU` corresponds to `ENCSR422SUG_1`.
@@ -108,7 +108,12 @@ The original ENCODE data curated by maxATAC was referencing ENCODE IDs. The upda
 
 ### Download `.sra` files and convert them to `.fastq` files with SRA `prefetch` and `fasterq-dump` using SRR ID
 
-NCBI has developed a toolkit, [SRAtoolkit](https://github.com/ncbi/sra-tools), for interacting with genomics data in their databases. This toolkit has commands like `prefetch` and `fastq-dump` that can be used to retrieve publicly available sequencing data. We use SRA `prefetch` to pre-download the SRA file to our system. Then we use `fasterq-dump` to convert the SRA file to `.fastq` format. The `prefetch` to `fastq-dump` workflow allows for pre-downloading SRA files and converting those files locally as needed.
+NCBI has developed a toolkit, [SRAtoolkit](https://github.com/ncbi/sra-tools), for interacting with genomics data in their databases. This toolkit has commands like `prefetch` and `fastq-dump` that can be used to retrieve publicly available sequencing data. The `prefetch` to `fastq-dump` workflow allows for pre-downloading SRA files and converting those files locally as needed.
+
+Steps for downloading `.sra` files with SRAtoolkit:
+
+1) We use SRA `prefetch` to pre-download the SRA file to our system.
+2) Then we use `fasterq-dump` to convert the SRA file to `.fastq` format.
 
 #### Prefetch the SRA files
 
@@ -174,46 +179,316 @@ cat *_2.fastq.gz > ${srx}_2.fastq.gz
 
 ___
 
-## Read QC, Trimming, and Alignment: Fastq to BAM
+## Read QC and Trimming
 
-After technical replicates are combined into a single biological replicate `.fastq` file, the reads can be QC'd and aligned to the genome. Quality control of reads is extremely important to generating high quality ATAC-seq signal tracks.
+After technical replicates are combined into a single biological replicate `.fastq` file, the reads can be QC'd. Quality control of reads is extremely important to generating high quality ATAC-seq signal tracks.
 
 Reads produced from sequencing experiments use adapters to help index, prime, and keep track of reads in an experiment. [These sequencing primers need to be removed before downstream data analysis](https://support.illumina.com/bulletins/2016/04/adapter-trimming-why-are-adapter-sequences-trimmed-from-only-the--ends-of-reads.html).
 
 The adapters contain the sequencing primer binding sites, the index sequences, and the sites that allow library fragments to attach to the flow cell lawn. Libraries prepared with Illumina library prep kits require adapter trimming only on the 3’ ends of reads, because adapter sequences are not found on the 5’ ends. Most of our experiments use paired-end Illumina sequencing technology, so we must process the `.fastq` file that is downloaded with that adapter trimming algorithm.
 
-The steps for generating a `.bam` file from paired-end `.fastq` files:
+The steps for quality control of paired-end `.fastq` files:
 
 1) The read quality is assessed with [`FastQC`](https://www.bioinformatics.babraham.ac.uk/projects/fastqc/).
 2) Adapter contamination and low quality bases are trimmed from reads.
 3) Assess read quality post trimming.
 
-### Assess read quality with `FastQC`
+### Check read quality with `FastQC`
 
-### Trimming adapters from reads using Trim-Galore!
+We use [`FastQC`](https://www.bioinformatics.babraham.ac.uk/projects/fastqc/) to assess the quality of the individual reads in each of the `.fastq` files. With ATAC-seq data, we are primarily interested:
 
-We use [`Trim-Galore!`](https://github.com/FelixKrueger/TrimGalore) to trim adapters and low quality bases from the ends of reads. `Trim-Galore!` uses the popular [`Cutadapt`](https://cutadapt.readthedocs.io/en/stable/) algorithm with `FastQC` to apply adapter trimming.
+1) The overall quality of the reads in the file based on PHRED[@Ewing01031998] score
+2) The degree of sequence duplication
+3) The degree of adapter contamination
+4) The length of the reads
+
+We will also use `FastQC` to assess read quality after adapter trimming. A wonderful guide to FastQC is available through the [HBC Training Github page](https://hbctraining.github.io/Intro-to-rnaseq-hpc-O2/lessons/02_assessing_quality.html). In this section I will not describe all the statistics, but will focus on assessing the quality of the example sample we have been using.
+
+The command for fastqc is simple. The `-t 8` flag is used to set how many threads are available. Then the user provides a list of `.fastq` files. These files can be gzipped. Below is an example command and output.
+
+```zsh
+$ fastqc -t 8 *gz
+
+Started analysis of SRR14103347_1.fastq.gz
+Started analysis of SRR14103347_2.fastq.gz
+Approx 5% complete for SRR14103347_1.fastq.gz
+Approx 5% complete for SRR14103347_2.fastq.gz
+
+...
+
+Approx 95% complete for SRR14103347_1.fastq.gz
+Approx 95% complete for SRR14103347_2.fastq.gz
+Analysis complete for SRR14103347_1.fastq.gz
+Analysis complete for SRR14103347_2.fastq.gz
+```
+
+The output of `FastQC` is a `.html` file and a `.zip` file with the data used in the analysis. The statistics from the `.html` file for SRR14103347_1.fastq.gz are shown in the examples below.
+
+#### A note on PHRED scores
+
+The [PHRED](https://en.wikipedia.org/wiki/Phred_quality_score) score describes the quality of the base call from the sequencing machine. This value corresponds to: 
+
+$$Q = -10\ log_{10}(P)$$
+
+Where Q is the PHRED score and P is the base-calling error probability.
+
+| Phred Quality Score | Probability of incorrect base call | Base call accuracy |
+|:-------------------:|:----------------------------------:|:------------------:|
+| 10                  | 1 in 10                            | 90%                |
+| 20                  | 1 in 100                           | 99%                |
+| 30                  | 1 in 1000                          | 99.9%              |
+| 40                  | 1 in 10,000                        | 99.99%             |
+| 50                  | 1 in 100,000                       | 99.999%            |
+| 60                  | 1 in 1,000,000                     | 99.9999%           |
+
+Most reads used for ATAC-seq are greater than 75 bp long so triming low quality bases from the ends will not effect the mappability as much as say a 35 bp read. If you are using ChIP-seq data the PHRED score should be lower, at around 20.
+
+
+#### Read statistics
+
+The top of the `FastQC` output shows overall read statistics for the `.fastq` files.
+
+![Pre Trim Stats](https://github.com/MiraldiLab/maxATAC/wiki/figures/fastqc_pre_trim_stats.png)
+<figcaption align = "center"><i>Fig.3 - FastQC summary statistics for SRR14103347_1.fastq.gz.</i></figcaption></p>
+
+Important information in this section include the total sequences in the `.fastq`, the lengths of the reads, and the %GC content of the reads.
+
+The field `Sequences flagged as poor quality` indicates that this `.fastq` file does not have any concerning sequences that are "low quality", but the reads could need additional processing as noted in the next sections.
+
+#### Per base sequence quality score
+
+The per base sequence quality score plot shows the distribution of PHRED scores at each base in the read. In the next step of read processing, adapter trimming, we will remove low quality base calls from the end of the read. We use a cutoff of PHRED >= 30.
+
+![Per base sequence quality score](figures/fastqc_per_base_sequence_quality_pre_trim.png)
+<figcaption align = "center"><i>Fig.5 - Quality scores across all bases.</i></figcaption></p>
+
+This plot shows that if you line all the reads up, the high quality base calls are found at the start of the read (Figure 5;bases 0-34). They gradually fall off as you travel down the read, with many dropping below the 30 cutoff. This is normal for sequencing experiments, but the majority of bases should be above your desired quality threshold.
+
+#### Per sequence quality score
+
+The per sequence quality score metric shows the distribution of the mean PHRED score across all reads. That means for every read, the mean PHRED score was found. Then the distribution of those mean PHRED score for all of the reads in the `.fastq` were plotted.
+
+![Per sequence quality score](figures/fastqc_per_sequence_quality_score.png)
+<figcaption align = "center"><i>Fig.5 - Quality score distribution over all sequences.</i></figcaption></p>
+
+This plot shows that most reads have a mean PHRED score >37. This distribution is an example of high-quality reads in the `.fastq`. This mainly shows that the base-calling was accurate.
+
+#### Per base sequence content
+
+The per base sequence content plot shows the nucleotide composition at each base pair in the read. Each nucleotide is represented by a different colored line.
+
+![Per base sequence content](figures/fastqc_per_base_sequence_content.png)
+<figcaption align = "center"><i>Fig.6 - Sequence content across all bases.</i></figcaption></p>
+
+From this plot you can see there are nucleotide preferences at the 5' end of the read (left). This is common in ATAC-seq expriments due to the known Tn5 sequence bias. In other types of experiments, you would want a random distribution of nucleotides in the read. That is why this metric was originally flagged by `FastQC`.
+
+#### Adapter content
+
+The next step is to identify any adapter contamination. If the insert size is less than the sequencing length, then the adapters at the 3' end of the read are included in the sequence. This excerpt from [ecSeq Bioinformatics](https://www.ecseq.com/support/ngs/trimming-adapter-sequences-is-it-necessary) helps explain how adapters contaminate reads:
+>In common short read sequencing, the DNA insert (original molecule to be sequenced) is downstream from the read primer, meaning that the 5' adapters will not appear in the sequenced read. But, if the fragment is shorter than the number of bases sequenced, one will sequence into the 3' adapter. To make it clear: In Illumina sequencing, adapter sequences will only occur at the 3' end of the read and only if the DNA insert is shorter than the number of sequencing cycles (see picture below)!
+
+![flowcell image](https://www.ecseq.com/support/ngs/img/fragmentsize.png)
+<figcaption align = "center"><i>Fig.7 - Image from ecSes Bioinformatics showing the attachment of fragments to a flow cell.</i></figcaption></p>
+
+The `FastQC` software will do a quick check to look for common adapters in a sample of the reads.
+
+![Adapter contamination](figures/fastqc_adapter_content.png)
+<figcaption align = "center"><i>Fig.8 - Adapter content.</i></figcaption></p>
+
+The adapter content plot shows adapter contamination from Nextera transposase sequences (Figure 8; black line). These adapters will be [trimmed from the read](#trimming-adapters-from-reads-using-the-trim-galore-package) to help increase mappability. Note that most adapter contamination occurs at the 3' end of the read, at mostly >36 bps.
+
+#### Sequence duplication level
+
+The final metric that is important to look at is the level of sequence duplication across the reads. This metric looks at how much each read is duplicated.
+
+![Sequence duplication level](figures/fastqc_per_sequence_duplicates_levels.png)
+<figcaption align = "center"><i>Fig.9 - Sequence duplication levels.</i></figcaption></p>
+
+Our sample has a warning that the sequence duplication levels are a bit high. About 30% of the reads are duplicates. These could be caused by biological causes such as falling within repeat elements and also due to technical biases such as PCR duplication. We will account for duplication during our [PCR deduplication](#remove-pcr-duplicates) step described later on.
+
+### Trimming adapters from reads using the Trim Galore! package
+
+We use [`Trim Galore!`](https://github.com/FelixKrueger/TrimGalore) to trim adapters and low quality bases from the 3' ends of reads. `Trim Galore!` uses the popular [`Cutadapt`](https://cutadapt.readthedocs.io/en/stable/) algorithm with `FastQC` to apply adapter trimming.
 
 We use the following command to trim adapters from reads:
 
-```bash
-trim_galore -q 30 -paired -j 4 ${Fastq1} ${Fastq2}
+```zsh
+(atac) bash-4.2$ trim_galore -q 30 -paired -j 4 SRR14103347_1.fastq.gz SRR14103347_2.fastq.gz
 ```
 
-The `-q` flag keeps only reads with a [PHRED](https://en.wikipedia.org/wiki/Phred_quality_score) score 30 or greater. Most reads used for ATAC-seq are greater than 75 bp long so triming low quality bases from the ends will not effect the mappability as much as say a 35 bp read. If you are using ChIP-seq data the PHRED score should be lower, at around 20.
+The `-q` flag keeps only reads with a [PHRED](#a-note-on-phred-scores) score 30 or greater.
 
 The `-paired` flag is used to specify that the data is from paired-end sequencing experiments.
 
 The `-j 4` flag is used to specify that the jobs uses 4 threads, but at least 16 cores are needed. See [documentation](https://github.com/FelixKrueger/TrimGalore).
 
-### Aligning reads with Bowtie2
+The next sections break up the output and provide a brief overview of the process used by `Trim Galore!`.
+
+#### Parameter description and setup
+
+All of the parameters for the environment and run are listed on startup of `Trim Galore!`. The program will test for different version of cutadapt, whether pigz is installed, and what adapters are detected from sampling the reads.
+
+```zsh
+Path to Cutadapt set as: 'cutadapt' (default)
+Cutadapt seems to be working fine (tested command 'cutadapt --version')
+Cutadapt version: 1.18
+Could not detect version of Python used by Cutadapt from the first line of Cutadapt (but found this: >>>#!/bin/sh<<<)
+Letting the (modified) Cutadapt deal with the Python version instead
+pigz 2.6
+Parallel gzip (pigz) detected. Proceeding with multicore (de)compression using 4 cores
+
+No quality encoding type selected. Assuming that the data provided uses Sanger encoded Phred scores (default)
+```
+
+#### Adapter detection and trimming
+
+`Trim Galore!` will start with auto-detecting adapters using a subsample of the reads. Any matches are reported. 
+
+```zsh
+AUTO-DETECTING ADAPTER TYPE
+===========================
+Attempting to auto-detect adapter type from the first 1 million sequences of the first file (>> SRR14103347_1.fastq.gz <<)
+
+Found perfect matches for the following adapter sequences:
+Adapter type	Count	Sequence	Sequences analysed	Percentage
+Nextera	271028	CTGTCTCTTATA	1000000	27.10
+smallRNA	0	TGGAATTCTCGG	1000000	0.00
+Illumina	0	AGATCGGAAGAGC	1000000	0.00
+Using Nextera adapter for trimming (count: 271028). Second best hit was smallRNA (count: 0)
+
+Writing report to 'SRR14103347_1.fastq.gz_trimming_report.txt'
+```
+
+`Trim Galore!` detected Nextera adapters in 27% of the reads sampled with no other major contamination detected.
+
+After adapters have been identified, use cutadapt to trim adapters from reads for the detected sequence:
+
+```zsh
+SUMMARISING RUN PARAMETERS
+==========================
+Input filename: SRR14103347_1.fastq.gz
+Trimming mode: paired-end
+Trim Galore version: 0.6.7
+Cutadapt version: 1.18
+Python version: could not detect
+Number of cores used for trimming: 4
+Quality Phred score cutoff: 30
+Quality encoding type selected: ASCII+33
+Adapter sequence: 'CTGTCTCTTATA' (Nextera Transposase sequence; auto-detected)
+Maximum trimming error rate: 0.1 (default)
+Minimum required adapter overlap (stringency): 1 bp
+Minimum required sequence length for both reads before a sequence pair gets removed: 20 bp
+Output file(s) will be GZIP compressed
+
+Cutadapt seems to be reasonably up-to-date. Setting -j 4
+Writing final adapter and quality trimmed output to SRR14103347_1_trimmed.fq.gz
+```
+
+#### Performing quality filtering
+
+This next step shows the results from trimming the reads for bases with PHRED <30 and removing adapter contamination. The sequence `CTGTCTCTTATA` is searched for in all of the 3' ends of the sequencing reads.
+
+```zsh
+  >>> Now performing quality (cutoff '-q 30') and adapter trimming in a single pass for the adapter sequence: 'CTGTCTCTTATA' from file SRR14103347_1.fastq.gz <<<
+10000000 sequences processed
+20000000 sequences processed
+30000000 sequences processed
+40000000 sequences processed
+This is cutadapt 1.18 with Python 3.7.12
+Command line parameters: -j 4 -e 0.1 -q 30 -O 1 -a CTGTCTCTTATA SRR14103347_1.fastq.gz
+Processing reads on 4 cores in single-end mode ...
+Finished in 285.77 s (6 us/read; 9.57 M reads/minute).
+
+=== Summary ===
+
+Total reads processed:              45,575,539
+Reads with adapters:                25,001,500 (54.9%)
+Reads written (passing filters):    45,575,539 (100.0%)
+
+Total basepairs processed: 4,603,129,439 bp
+Quality-trimmed:             230,108,812 bp (5.0%)
+Total written (filtered):  3,854,541,276 bp (83.7%)
+
+=== Adapter 1 ===
+
+Sequence: CTGTCTCTTATA; Type: regular 3'; Length: 12; Trimmed: 25001500 times.
+
+No. of allowed errors:
+0-9 bp: 0; 10-12 bp: 1
+
+Bases preceding removed adapters:
+  A: 13.5%
+  C: 40.6%
+  G: 27.0%
+  T: 18.8%
+  none/other: 0.0%
+
+Overview of removed sequences
+length	count	expect	max.err	error counts
+1	9194054	11393884.8	0	9194054
+2	2148639	2848471.2	0	2148639
+3	946834	712117.8	0	946834
+
+...
+
+100	106	2.7	1	5 101
+101	91	2.7	1	37 54
+```
+
+The above statistics show that about 54% of reads have adapters detected. There are also statistics on the number of base pairs that have been quality trimmed. The total reads written decreases because some of the reads are discarded if >30% of the read sequence is ambiguous.
+
+The same statistics are generated for read2, but only the summary results are shown for brevity.
+
+```zsh
+=== Summary ===
+
+Total reads processed:              45,575,539
+Reads with adapters:                24,609,548 (54.0%)
+Reads written (passing filters):    45,575,539 (100.0%)
+
+Total basepairs processed: 4,603,129,439 bp
+Quality-trimmed:             420,442,643 bp (9.1%)
+Total written (filtered):  3,662,980,126 bp (79.6%)
+
+=== Adapter 1 ===
+
+Sequence: CTGTCTCTTATA; Type: regular 3'; Length: 12; Trimmed: 24609548 times.
+```
+
+At the end of the process read pairs are validated for size according to the [`Trim Galore!` manual](https://www.bioinformatics.babraham.ac.uk/projects/trim_galore/trim_galore_User_Guide_v0.3.7.pdf). According to the manual:
+
+>This step removes entire read pairs if at least one of the two sequences became shorter than a certain threshold.
+
+```zsh
+>>>>> Now validing the length of the 2 paired-end infiles: SRR14103347_1_trimmed.fq.gz and SRR14103347_2_trimmed.fq.gz <<<<<
+Writing validated paired-end Read 1 reads to SRR14103347_1_val_1.fq.gz
+Writing validated paired-end Read 2 reads to SRR14103347_2_val_2.fq.gz
+
+Total number of sequences analysed: 45575539
+
+Number of sequence pairs removed because at least one read was shorter than the length cutoff (20 bp): 1879987 (4.12%)
+
+Deleting both intermediate output files SRR14103347_1_trimmed.fq.gz and SRR14103347_2_trimmed.fq.gz
+
+====================================================================================================
+```
+
+The output of `Trim Galore!` that will be aligned to the genome will have the extension `_{read}_val_{read}_.fq.gz` like the file `SRR14103347_1_val_1.fq.gz`.
 
 ___
 
-## Quality Control of Read Alignment
+## Read Alignment with Bowtie2 and Quality Control
 
+Reads are aligned to the reference genome using bowtie2[@Langmead2012]. We have tested other alignment algorithms (bwa-mem[@Li2009] and STAR[@Dobin2013]), but performance was similar across methods for maxATAC predictions.
 
-```bash
+After read alignment, the resulting alignments need to be quality controlled and explored with summary statistics such as fragment size distribution.
+
+Additionally, low quality alignments, reads mapping to unwanted chromosomes, and PCR duplicates are excluded.
+
+### A brief note on MAPQ scores
+
+The metric we used to gauge the quality of read alignment is called the [MAPQ](http://samtools.github.io/hts-specs/SAMv1.pdf) score. This guide is usefule for understanding [why we use MAPQ score](http://www.acgt.me/blog/2014/12/16/understanding-mapq-scores-in-sam-files-does-37-42).
+
 |Flag|Description                              |
 |--- |---                                      |
 |1   |read is mapped                           |
@@ -227,19 +502,28 @@ ___
 |256 |not primary alignment                    |
 |512 |read fails platform/vendor quality checks|
 |1024|read is PCR or optical duplicate         |
+
+### Aligning reads with Bowtie2
+
+We use the following command for aligning reads to the hg38 reference genome, make sure to use the output from `Trim Galore!`.
+
+```bash
+ bash-4.2$ bowtie2 --very-sensitive --maxins 2000 -p 16 -x ./hg38/bowtie2_index/hg38 -1 SRR14103347_1_val_1.fq.gz -2 SRR14103347_2_val_2.fq.gz -S SRX10475183.sam
 ```
 
-### Multi-mapped reads
+The `--very-sensitive` setting defines a set of preset parameters for the matching algorithm that prioritize [accuracy over speed](http://bowtie-bio.sourceforge.net/bowtie2/manual.shtml).
 
-We currently do not have a method for dealing with multi-mapped reads.
+The `--maxins 2000` flag defines that maximum fragment size to [2,000 bp](http://bowtie-bio.sourceforge.net/bowtie2/manual.shtml#:~:text=%2DX-,/,-%2D%2Dmaxins%20%3Cint%3E). 
 
-### Deduplication
+The `-1` and `-2` flags correspond to the `.fastq` files for reads 1 and 2, respectively.
+
+The `-S` flag creates a `.sam` file as the output. This might not be the most effective use of hard disk space. Instead you can also use `-b` to output a `.bam` file. The trade-off is the speed and time required to compress the data.
+
+### Remove PCR duplicates
 
 We want to remove reads that are the product of PCR duplicates. These are reads that have the exact same mapping position and barcode. This helps reduce the library specific bias caused by PCR amplification of random sequences. To do this we use `samtools` to sort and then fixmate to fix named pairs. We then use `samtools markdup` to remove the duplicated read names. 
 
 ```bash
-echo "Filter Files with Samtools: In Progress"
-
 # Align and filter file by quality then sort by NAME
 samtools sort -@ {cores} -n -o {name_sort} {file}
 
