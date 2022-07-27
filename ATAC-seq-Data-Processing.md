@@ -228,7 +228,9 @@ The output of `FastQC` is a `.html` file and a `.zip` file with the data used in
 
 The [PHRED](https://en.wikipedia.org/wiki/Phred_quality_score) score describes the quality of the base call from the sequencing machine. This value corresponds to: 
 
-$$Q = -10\ log_{10}(P)$$
+```math
+Q = -10\ log_{10}(P)
+```
 
 Where Q is the PHRED score and P is the base-calling error probability.
 
