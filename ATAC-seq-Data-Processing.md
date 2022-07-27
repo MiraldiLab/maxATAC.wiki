@@ -30,7 +30,8 @@ ATAC-seq data analysis benefits from PE sequencing because open regions of chrom
 
 ![PE](https://github.com/MiraldiLab/maxATAC/wiki/figures/Paired_end_sequencing.png)
 
-<figcaption align = "center"><i>Fig.1 - Paired-end sequencing can resolve multi-mapped reads due to repeat elements in the genome. <b>(Top)</b> Single-end reads only sequence one end (red squares) of the DNA fragment (dashed yellow line). This ~35-100 bp sequence can map multiple locations if they fall within repeat elements. <b>(Bottom)</b> Paired-end sequencing sequences both ends of the DNA fragment(red and blue squares). The size of the fragment (solid yellow line) can help alignment algorithms resolve hard to place reads.</i></figcaption></p>
+<figcaption align = "center"><i>Fig.1 - Paired-end sequencing can resolve multi-mapped reads due to repeat elements in the genome. <b>(Top)</b> Single-end reads only sequence one end (red squares) of the DNA fragment (dashed yellow line). This ~35-100 bp sequence can map multiple locations if they fall within repeat elements. <b>(Bottom)</b> Paired-end sequencing sequences both ends of the DNA fragment(red and blue squares). The size of the fragment (solid yellow line) can help alignment algorithms resolve hard to place reads.</i></figcaption>
+</p>
 
 #### Paired-end sequencing can be used to identify nucleosome positions
 
@@ -78,7 +79,8 @@ This section focuses on downloading the samples that were derived from ENCODE.
 The `BIO_REP` column in the maxATAC metadata corresponds to the individual experimental biological replicate. ENCODE samples in our meta data are labeled by the experiment accession. For example, the entry `ENCSR422SUG_1` corresponds to the experiment [`ENCSR422SUG`](https://www.encodeproject.org/experiments/ENCSR422SUG/).
 
 ![ENCODE Experiment Summary for ENCSR422SUG](https://github.com/MiraldiLab/maxATAC/wiki/figures/ENCODE_experiment_summary.png)
-<figcaption align = "center"><i>Fig.2 - Example Experiment Summary for sample ENCSR422SUG. <b>(Blue)</b> The experiment for ENCSR422SUG. <b>(Red)</b>There are two isogenic replicates that have accession IDs that are found in the TECH_REP column of the maxATAC data table.</i></figcaption></p>
+<figcaption align = "center"><i>Fig.2 - Example Experiment Summary for sample ENCSR422SUG. <b>(Blue)</b> The experiment for ENCSR422SUG. <b>(Red)</b>There are two isogenic replicates that have accession IDs that are found in the TECH_REP column of the maxATAC data table.</i></figcaption>
+</p>
 
 ***NOTE***: The accession IDs found in the maxATAC metatable have the suffix `_1` or `_2` next to the ENCODE experimental ID to denote that we consider those entries to be biological replicates. The ENCODE definition of biological replicate is described below:
 
@@ -226,11 +228,9 @@ The output of `FastQC` is a `.html` file and a `.zip` file with the data used in
 
 #### A note on PHRED scores
 
-The [PHRED](https://en.wikipedia.org/wiki/Phred_quality_score) score describes the quality of the base call from the sequencing machine. This value corresponds to: 
+The [PHRED](https://en.wikipedia.org/wiki/Phred_quality_score) score describes the quality of the base call from the sequencing machine. This value corresponds to:
 
-```math
-Q = -10\ log_{10}(P)
-```
+$$ Q = -10\ log_{10}(P) $$
 
 Where Q is the PHRED score and P is the base-calling error probability.
 
@@ -245,44 +245,57 @@ Where Q is the PHRED score and P is the base-calling error probability.
 
 Most reads used for ATAC-seq are greater than 75 bp long so triming low quality bases from the ends will not effect the mappability as much as say a 35 bp read. If you are using ChIP-seq data the PHRED score should be lower, at around 20.
 
+___
 
 #### Read statistics
 
 The top of the `FastQC` output shows overall read statistics for the `.fastq` files.
 
 ![Pre Trim Stats](https://github.com/MiraldiLab/maxATAC/wiki/figures/fastqc_pre_trim_stats.png)
-<figcaption align = "center"><i>Fig.3 - FastQC summary statistics for SRR14103347_1.fastq.gz.</i></figcaption></p>
+<figcaption align = "center"><i>Fig.3 - FastQC summary statistics for SRR14103347_1.fastq.gz.</i></figcaption>
+</p>
 
 Important information in this section include the total sequences in the `.fastq`, the lengths of the reads, and the %GC content of the reads.
 
 The field `Sequences flagged as poor quality` indicates that this `.fastq` file does not have any concerning sequences that are "low quality", but the reads could need additional processing as noted in the next sections.
+
+___
 
 #### Per base sequence quality score
 
 The per base sequence quality score plot shows the distribution of PHRED scores at each base in the read. In the next step of read processing, adapter trimming, we will remove low quality base calls from the end of the read. We use a cutoff of PHRED >= 30.
 
 ![Per base sequence quality score](figures/fastqc_per_base_sequence_quality_pre_trim.png)
-<figcaption align = "center"><i>Fig.5 - Quality scores across all bases.</i></figcaption></p>
+<figcaption align = "center"><i>Fig.5 - Quality scores across all bases.</i></figcaption>
+</p>
 
 This plot shows that if you line all the reads up, the high quality base calls are found at the start of the read (Figure 5;bases 0-34). They gradually fall off as you travel down the read, with many dropping below the 30 cutoff. This is normal for sequencing experiments, but the majority of bases should be above your desired quality threshold.
+
+___
 
 #### Per sequence quality score
 
 The per sequence quality score metric shows the distribution of the mean PHRED score across all reads. That means for every read, the mean PHRED score was found. Then the distribution of those mean PHRED score for all of the reads in the `.fastq` were plotted.
 
 ![Per sequence quality score](figures/fastqc_per_sequence_quality_score.png)
-<figcaption align = "center"><i>Fig.5 - Quality score distribution over all sequences.</i></figcaption></p>
+<figcaption align = "center"><i>Fig.5 - Quality score distribution over all sequences.</i></figcaption>
+</p>
 
 This plot shows that most reads have a mean PHRED score >37. This distribution is an example of high-quality reads in the `.fastq`. This mainly shows that the base-calling was accurate.
+
+___
 
 #### Per base sequence content
 
 The per base sequence content plot shows the nucleotide composition at each base pair in the read. Each nucleotide is represented by a different colored line.
 
 ![Per base sequence content](figures/fastqc_per_base_sequence_content.png)
-<figcaption align = "center"><i>Fig.6 - Sequence content across all bases.</i></figcaption></p>
+<figcaption align = "center"><i>Fig.6 - Sequence content across all bases.</i></figcaption>
+</p>
 
 From this plot you can see there are nucleotide preferences at the 5' end of the read (left). This is common in ATAC-seq expriments due to the known Tn5 sequence bias. In other types of experiments, you would want a random distribution of nucleotides in the read. That is why this metric was originally flagged by `FastQC`.
+
+___
 
 #### Adapter content
 
@@ -290,23 +303,30 @@ The next step is to identify any adapter contamination. If the insert size is le
 >In common short read sequencing, the DNA insert (original molecule to be sequenced) is downstream from the read primer, meaning that the 5' adapters will not appear in the sequenced read. But, if the fragment is shorter than the number of bases sequenced, one will sequence into the 3' adapter. To make it clear: In Illumina sequencing, adapter sequences will only occur at the 3' end of the read and only if the DNA insert is shorter than the number of sequencing cycles (see picture below)!
 
 ![flowcell image](https://www.ecseq.com/support/ngs/img/fragmentsize.png)
-<figcaption align = "center"><i>Fig.7 - Image from ecSes Bioinformatics showing the attachment of fragments to a flow cell.</i></figcaption></p>
+<figcaption align = "center"><i>Fig.7 - Image from ecSes Bioinformatics showing the attachment of fragments to a flow cell.</i></figcaption>
+</p>
 
 The `FastQC` software will do a quick check to look for common adapters in a sample of the reads.
 
 ![Adapter contamination](figures/fastqc_adapter_content.png)
-<figcaption align = "center"><i>Fig.8 - Adapter content.</i></figcaption></p>
+<figcaption align = "center"><i>Fig.8 - Adapter content.</i></figcaption>
+</p>
 
 The adapter content plot shows adapter contamination from Nextera transposase sequences (Figure 8; black line). These adapters will be [trimmed from the read](#trimming-adapters-from-reads-using-the-trim-galore-package) to help increase mappability. Note that most adapter contamination occurs at the 3' end of the read, at mostly >36 bps.
+
+___
 
 #### Sequence duplication level
 
 The final metric that is important to look at is the level of sequence duplication across the reads. This metric looks at how much each read is duplicated.
 
 ![Sequence duplication level](figures/fastqc_per_sequence_duplicates_levels.png)
-<figcaption align = "center"><i>Fig.9 - Sequence duplication levels.</i></figcaption></p>
+<figcaption align = "center"><i>Fig.9 - Sequence duplication levels.</i></figcaption>
+</p>
 
 Our sample has a warning that the sequence duplication levels are a bit high. About 30% of the reads are duplicates. These could be caused by biological causes such as falling within repeat elements and also due to technical biases such as PCR duplication. We will account for duplication during our [PCR deduplication](#remove-pcr-duplicates) step described later on.
+
+___
 
 ### Trimming adapters from reads using the Trim Galore! package
 
