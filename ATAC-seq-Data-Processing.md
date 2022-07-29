@@ -346,6 +346,8 @@ The `-j 4` flag is used to specify that the jobs uses 4 threads, but at least 16
 
 The next sections break up the output and provide a brief overview of the process used by `Trim Galore!`.
 
+___
+
 #### Parameter description and setup
 
 All of the parameters for the environment and run are listed on startup of `Trim Galore!`. The program will test for different version of cutadapt, whether pigz is installed, and what adapters are detected from sampling the reads.
@@ -361,6 +363,8 @@ Parallel gzip (pigz) detected. Proceeding with multicore (de)compression using 4
 
 No quality encoding type selected. Assuming that the data provided uses Sanger encoded Phred scores (default)
 ```
+
+___
 
 #### Adapter detection and trimming
 
@@ -405,6 +409,8 @@ Output file(s) will be GZIP compressed
 Cutadapt seems to be reasonably up-to-date. Setting -j 4
 Writing final adapter and quality trimmed output to SRR14103347_1_trimmed.fq.gz
 ```
+
+___
 
 #### Performing quality filtering
 
@@ -477,6 +483,10 @@ Total written (filtered):  3,662,980,126 bp (79.6%)
 Sequence: CTGTCTCTTATA; Type: regular 3'; Length: 12; Trimmed: 24609548 times.
 ```
 
+___
+
+#### Read validation
+
 At the end of the process read pairs are validated for size according to the [`Trim Galore!` manual](https://www.bioinformatics.babraham.ac.uk/projects/trim_galore/trim_galore_User_Guide_v0.3.7.pdf). According to the manual:
 
 >This step removes entire read pairs if at least one of the two sequences became shorter than a certain threshold.
@@ -496,6 +506,10 @@ Deleting both intermediate output files SRR14103347_1_trimmed.fq.gz and SRR14103
 ```
 
 The output of `Trim Galore!` that will be aligned to the genome will have the extension `_{read}_val_{read}_.fq.gz` like the file `SRR14103347_1_val_1.fq.gz`.
+
+___
+
+### Post-trimming QC comparison
 
 ___
 
@@ -527,7 +541,9 @@ The metric we used to gauge the quality of read alignment is called the [MAPQ](h
 
 ### Aligning reads with Bowtie2
 
-We use the following command for aligning reads to the hg38 reference genome, make sure to use the output from `Trim Galore!`.
+We use the following command for aligning reads to the hg38 reference genome, make sure to use the output from `Trim Galore!`. The bowtie2 function can take some time to align your reads depending on the number of threads available and the size of the library. Therefore, bowtie2 alignment isn't included in the maxATAC package, but is included in [snakeATAC](https://github.com/tacazares/snakeATAC) and our shell scripts.
+
+***After generating a `.bam` file using the code below, you can use the [`maxatac prepare`](https://github.com/MiraldiLab/maxATAC/blob/main/docs/readme/prepare.md#Prepare) function to perform the filtering and signal generation.***
 
 ```bash
  bash-4.2$ bowtie2 --very-sensitive --maxins 2000 -p 16 -x ./hg38/bowtie2_index/hg38 -1 SRR14103347_1_val_1.fq.gz -2 SRR14103347_2_val_2.fq.gz -S SRX10475183.sam
@@ -535,53 +551,127 @@ We use the following command for aligning reads to the hg38 reference genome, ma
 
 The `--very-sensitive` setting defines a set of preset parameters for the matching algorithm that prioritize [accuracy over speed](http://bowtie-bio.sourceforge.net/bowtie2/manual.shtml).
 
-The `--maxins 2000` flag defines that maximum fragment size to [2,000 bp](http://bowtie-bio.sourceforge.net/bowtie2/manual.shtml#:~:text=%2DX-,/,-%2D%2Dmaxins%20%3Cint%3E). 
+The `--maxins 2000` flag defines that maximum fragment size to [2,000 bp](http://bowtie-bio.sourceforge.net/bowtie2/manual.shtml#:~:text=%2DX-,/,-%2D%2Dmaxins%20%3Cint%3E).
 
 The `-1` and `-2` flags correspond to the `.fastq` files for reads 1 and 2, respectively.
 
 The `-S` flag creates a `.sam` file as the output. This might not be the most effective use of hard disk space. Instead you can also use `-b` to output a `.bam` file. The trade-off is the speed and time required to compress the data.
 
-### Remove PCR duplicates
+#### Alignment statistics
 
-We want to remove reads that are the product of PCR duplicates. These are reads that have the exact same mapping position and barcode. This helps reduce the library specific bias caused by PCR amplification of random sequences. To do this we use `samtools` to sort and then fixmate to fix named pairs. We then use `samtools markdup` to remove the duplicated read names. 
+The output from `bowtie2` are simple summary statistics about alignment rate, number of discordant reads, and number of multi-mapped reads.
+
+```zsh
+$ bowtie2 --very-sensitive --maxins 2000 -p 16 -x ./hg38/bowtie2_index/hg38 -1 SRR14103347_1_val_1.fq.gz -2 SRR14103347_2_val_2.fq.gz -S SRR14103347.sam
+43695552 reads; of these:
+  43695552 (100.00%) were paired; of these:
+    1391108 (3.18%) aligned concordantly 0 times
+    36099610 (82.62%) aligned concordantly exactly 1 time
+    6204834 (14.20%) aligned concordantly >1 times
+    ----
+    1391108 pairs aligned concordantly 0 times; of these:
+      38497 (2.77%) aligned discordantly 1 time
+    ----
+    1352611 pairs aligned 0 times concordantly or discordantly; of these:
+      2705222 mates make up the pairs; of these:
+        2307127 (85.28%) aligned 0 times
+        282955 (10.46%) aligned exactly 1 time
+        115140 (4.26%) aligned >1 times
+97.36% overall alignment rate
+```
+
+Sample `SRR14103347` had an overall alignment rate of 97.36%. This is a very high alignment rate. The number of reads that mapped to more than one location was 14.20%. Depending on the ATAC-seq protocol, the degree of duplication can have a large range. In general, aim for <30%.
+
+## Filtering Alignments
+
+After the reads has been aligned to the genome, the aligned reads are filtered. Filtering alignments is important in order to remove PCR duplication events. The [`maxatac prepare`](https://github.com/MiraldiLab/maxATAC/blob/main/docs/readme/prepare.md#Prepare) function will perform the following steps given an input `.bam` or scATAC-seq fragments file. We want to remove reads that are the product of PCR duplicates. These are reads that have the exact same mapping position and barcode. This helps reduce the library specific bias caused by PCR amplification of random sequences.
+
+### Removing PCR duplicates
+
+We remove PCR duplicates using `samtools sort` to sort and then `samtools fixmate` to fix named read pairs. We then use [`samtools markdup`](http://www.htslib.org/doc/samtools-markdup.html) to remove the duplicated reads. Some protocols use picard tools and this approach is also acceptable.
+
+#### Sort reads by name
+
+The first step will be to filter the reads by their MAPQ score and then[sort the reads by name](http://www.htslib.org/doc/samtools-sort.html). We want to filter out low quality alignments before generating any signal tracks. To do this, we use the `-q 30` flag with `samtools view`.
 
 ```bash
-# Align and filter file by quality then sort by NAME
-samtools sort -@ {cores} -n -o {name_sort} {file}
+# Sort by NAME http://www.htslib.org/doc/samtools-sort.html
+samtools view -@ 8 -b -u -q 30 SRR14103347.bam | \
+samtools sort -@ 8 -n -o SRR14103347_namesorted_q30.bam -
+```
 
-# Fixmate and sort by POSITION then index
-samtools fixmate -@ {cores} -m {name_sort} - | \
-samtools sort -@ {cores} -o {fix_mate} -
+#### Fixmates and then sort by position
 
-samtools index -@ {cores} {fix_mate}
+After the reads are sorted by their names, [`samtools fixmate`](http://www.htslib.org/doc/samtools-fixmate.html) will fill in the information for their mates as stated in the documentation:
 
-rm {name_sort}
+>Fill in mate coordinates, ISIZE and mate related flags from a name-sorted or name-collated alignment.
 
+```bash
+# Fixmate and sort by POSITION then index http://www.htslib.org/doc/samtools-fixmate.html
+samtools fixmate -@ 8 -m SRR14103347_namesorted.bam - | \
+samtools sort -@ 8 -o SRR14103347_fixmates.bam -
+
+# The file needs to be indexed after sorting by position
+samtools index -@ 8 SRR14103347_fixmates.bam
+```
+
+#### Mark duplicates and remove them
+
+The final step requires using [`samtools markdup`](http://www.htslib.org/doc/samtools-markdup.html) to mark and remove duplicates. The output is position sorted and indexed.
+
+```bash
 # Mark duplicates, remove, sort, index
-samtools markdup -@ {cores} -r -s {fix_mate} - | \
-samtools sort -@ {cores} -o {deduped} -
+samtools markdup -@ 8 -r -s SRR14103347_fixmates.bam - | \
+samtools sort -@ 8 -o SRR14103347_deduplicated.bam -
+
+samtools index SRR14103347_deduplicated.bam
 ```
 
-### Removing Specific Chromosomes and Singletons
+The `-r` flag with `samtools markdup` is used to remove the duplicates from the file.
 
-The mitochondrial genome is abundant in every cell and in Standard ATAC-seq experiments there is a lot of mitochondrial contamination. We remove all reads associated with the mitochondrial genome.
+The `-s` flag with `samtools markdup` prints some summary statistics shown below.
 
-### Properly paired and oriented reads without singletons removal with STAR specific samflags
+```zsh
+READ 87391104 WRITTEN 70733337
+EXCLUDED 2307127 EXAMINED 85083977
+PAIRED 84760956 SINGLE 323021
+DULPICATE PAIR 16467008 DUPLICATE SINGLE 190759
+DUPLICATE TOTAL 16657767
+```
 
-During the filtering process we want to double check that no singleton reads are stored in the BAM file. This is because bedtools will output all reads in a BAM file. The pre-filtering ensures you only have the paired reads left and convert those to a BED file. We use samtools to do this filtering for us. We specify the -f 3 flag to filter for [properly paired and oriented reads](https://broadinstitute.github.io/picard/explain-flags.html).
+Out of `87391104` reads, `70733337` were written to output. In total there were `16657767` PCR duplicates.
 
-This is an example code:
+### Removing specific chromosomes while keeping only properly paired and oriented reads without singletons
+
+The mitochondrial genome is abundant in every cell and in Standard ATAC-seq experiments there is a lot of mitochondrial contamination. We remove all reads associated with the mitochondrial genome from our analysis. Additionally, we focus on the autosomal chromsomes that are found in the reference genome.
+
+During the filtering process we also want to double check that no singleton reads are stored in the BAM file. We use samtools to do perform filtering using the `-f` flag for inclusion of reads and the `-F` flag for exclusions of reads. We specify the `-f 3` flag to filter for [properly paired and oriented reads](https://broadinstitute.github.io/picard/explain-flags.html). We also want to make sure that the BAM file does not contain any unmapped reads either, so we use the `samtools view` flag [`-F 4`](https://broadinstitute.github.io/picard/explain-flags.html) flag to exclude them.
+
+We want to remove reads that are unmapped and singletons because we will use `bedtools bamtobed` to generate bed files for all entries. The pre-filtering ensures you only have the paired reads left when you convert your reads to a BED file, as each bed interval will be considered a cut-site in later processing.
+
+This is an example:
 
 ```bash
-samtools view -@ ${cores} -f 3 -b -q 255 ${deduped} chr10 chr11 chr12 chr13 chr14 chr15 chr16 chr17 chr18 chr19 chr1 chr20 chr21 chr22 chr2 chr3 chr4 chr5 chr6 chr7 chr8 chr9 chrX chrY | \
-samtools sort -@ ${cores} -o ${final_bam} -
+samtools view -@ 8 -f 3 -b -F 4 SRR14103347_deduplicated.bam chr1 chr2 chr3 chr4 chr5 chr6 chr7 chr8 chr9 chr10 chr11 chr12 chr13 chr14 chr15 chr16 chr17 chr18 chr19 chr20 chr21 chr22 chrX chrY | \
+samtools sort -@ 8 -o SRR14103347_final.bam -
 ```
 
-## Calling regions of open chromatin: BAM to BED
+After the `.bam` file has filtered, we will next convert the read entries to BED intervals that represent the read as Tn5 cut sites.
 
-### Tn5 Bias Correction and Inferring Tn5 binding sites
+## Generating Tn5 cut site signal tracks: Filtered BAM to Bigwig
 
-The Tn5 transposase has a bias in how far it inserts the sequencing adapter compared to where it cut the DNA strand. This bias has been shown to result in a 4 bp difference on the (+) strand and a 5 bp difference on the (-) strand at the 5' position. I take the BAM file and convert each read to an interval in a BED file. I then use awk to shift the reads the appropriate distance based on the strand. Another step is to take the Tn5 bias corrected reads and then find the insertion site and then center the signal over the insertion site. The signal should be centered over the 5' end of the read. In [BED intervals](https://angus.readthedocs.io/en/2013/_static/interval-datatypes.pdf) the 5' of the (+) strand is found as the chromosome start position (column 2) and the (-) strand is found as the chromosome end position (column 3). We also center the signal in between 20 bp regions that represent the width of the Tn5 transposase based on x-ray crystallography. This will provide us with regions of the genome that are occupied by Tn5 which are regions that are representative of open chromatin.
+The underlying enzyme that enables ATAC-seq is the Tn5 transposase. We want to leverage our knowledge of Tn5 biology and enzyme action to better resolve the exact location that the DNA was cut. We will generate cutsites using `bedtools bamtobed`, `bedtools slop`, and `awk`. For a more detailed description of Tn5 action, check out the original ATAC-seq publication from Jason Buenrostro[@Buenrostro2013].
+
+The key steps to generating the ATAC-seq signal track are:
+
+1) Shift reads +4 bp on the (+) strand and -5 bp on the (-) strand.
+2) Slop cut sites to 40 bp to smooth the sparse cutsite signal.
+
+### Tn5 5' read correction and inferring Tn5 sites
+
+The Tn5 transposase has a bias in how far it inserts the sequencing adapter compared to where it cut the DNA strand. This bias has been shown to result in a 4 bp difference on the (+) strand and a 5 bp difference on the (-) strand at the 5' position.
+
+I take the BAM file and convert each read to an interval in a BED file. I then use awk to shift the reads the appropriate distance based on the strand. Another step is to take the Tn5 bias corrected reads and then find the insertion site and then center the signal over the insertion site. The signal should be centered over the 5' end of the read. In [BED intervals](https://angus.readthedocs.io/en/2013/_static/interval-datatypes.pdf) the 5' of the (+) strand is found as the chromosome start position (column 2) and the (-) strand is found as the chromosome end position (column 3). We also center the signal in between 20 bp regions that represent the width of the Tn5 transposase based on x-ray crystallography. This will provide us with regions of the genome that are occupied by Tn5 which are regions that are representative of open chromatin.
 
 I used the following example code to generate the Tn5 binding sites:
 
@@ -606,7 +696,6 @@ chr1|10051|10124|SRR5427886.16783385/2|255|+
 
 We then shift the reads by +4 or -5 to get the bias corrected read location:
 
-
 ```bash
 awk 'BEGIN {OFS = "\t"} ; {if ($6 == "+") print $1, $2 + 4, $3 + 4, $4, $5, $6; else print $1, $2 - 5, $3 - 5, $4, $5, $6}' ATAC_reads.bed > ATAC_reads_BiasCorrected.bed
 ```
@@ -628,15 +717,12 @@ chr1|100000157|100000197|SRR5427887.18134527/1|255|+
 
 The final step is to center the signal over the 5' end of the read that represents the Tn5 transposase binding event. You can use different window sizes depending on your needs. The Tn5 transposase is ~40 bp wide so I used a 40 bp width in the example below. The original Miraldi lab protocol was to use a 50bp window over the insertion size. Other groups have also used larger window sizes or only a single base pair. The window around the Tn5 cut size helps to smooth the signal out. It also provides biological insight into what is bound as the site.
 
-
 ```bash
 awk 'BEGIN {OFS = "\t"} ; {if ($6 == "+") print $1, $2 - 20, $2 + 20, $4, $5, $6; else print $1, $3 - 20, $3 + 20, $4, $5, $6}' ATAC_reads_BiasCorrected.bed > Tn5BindingSites.bed
 ```
-
-
 This is an example of inferring Tn5 binding sizes from bias corrected reads:
 
-<pre>
+```zsh
 chr1	9986	10026	J00118:569:HGKLCBBXY:6:1125:30847:1244/1	255	+
 chr1	9986	10026	J00118:569:HGKLCBBXY:6:2114:14813:44042/1	255	+
 chr1	9987	10027	J00118:569:HGKLCBBXY:6:1104:14570:44711/1	255	+
@@ -647,7 +733,7 @@ chr1	9987	10027	J00118:569:HGKLCBBXY:6:1111:27082:45361/2	255	+
 chr1	9987	10027	J00118:569:HGKLCBBXY:6:1116:19126:8154/1	255	+
 chr1	9987	10027	J00118:569:HGKLCBBXY:6:1115:16457:35251/2	255	+
 chr1	9987	10027	J00118:569:HGKLCBBXY:6:1116:15493:33545/1	255	+
-</pre>
+```
 
 The problem with the above approach is that the chromosome sizes are ignored and you have a chance of getting entries that are beyond the chromosome position. So you can use slop in place of awk to get Tn5 sites centered around the 5' end.
 
@@ -660,7 +746,7 @@ sort -k 1,1 > ${Tn5_binding_sites_bed_filename}
 
 This is an example of using the one line code with the above data. The results are the same as going through each step.
 
-<pre>
+```zsh
 chr1	9986	10026	J00118:569:HGKLCBBXY:6:1125:30847:1244/1	255	+
 chr1	9986	10026	J00118:569:HGKLCBBXY:6:2114:14813:44042/1	255	+
 chr1	9987	10027	J00118:569:HGKLCBBXY:6:1104:14570:44711/1	255	+
@@ -671,9 +757,12 @@ chr1	9987	10027	J00118:569:HGKLCBBXY:6:1111:27082:45361/2	255	+
 chr1	9987	10027	J00118:569:HGKLCBBXY:6:1116:19126:8154/1	255	+
 chr1	9987	10027	J00118:569:HGKLCBBXY:6:1115:16457:35251/2	255	+
 chr1	9987	10027	J00118:569:HGKLCBBXY:6:1116:15493:33545/1	255	+
-</pre>
+```
 
-### Generating bigwig files based on read normalized Tn5 tag counts
+## Generating bigwig files based on read normalized Tn5 tag counts
+
+1) Convert Tn5 sites in `.bed` format to `.bedgraph` format where each position is a count of Tn5 intervals at each genomic location.
+2) Convert Tn5 `.bedgraph` to `.bigwig` that is normalized by sequencing depth
 
 I used bedtools genomecov with the -bg flag. I performed the Tn5 BED to BEDgraph conversion for each replicate. The results should be a 4 column file that count in the 4th column representing the Tn5 count in that interval. I used the original BAM to get the mapped read count from the header.
 
@@ -714,3 +803,15 @@ bedGraphToBigWig ${bedgraph} ${2} ${bigwig}
 
 rm ${bedgraph}
 ```
+
+## Overall QC
+
+### Fragment distribution
+
+```zsh
+bamPEFragmentSize -b {input} -p {threads} --binSize {params.bin_size} --blackListFileName {params.blacklist} --outRawFragmentLengths {output}
+```
+
+### Distribution of reads across chromosomes
+
+### Summarizing information with `MultiQC`
