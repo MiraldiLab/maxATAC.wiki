@@ -652,111 +652,104 @@ We want to remove reads that are unmapped and singletons because we will use `be
 This is an example:
 
 ```bash
-samtools view -@ 8 -f 3 -b -F 4 SRR14103347_deduplicated.bam chr1 chr2 chr3 chr4 chr5 chr6 chr7 chr8 chr9 chr10 chr11 chr12 chr13 chr14 chr15 chr16 chr17 chr18 chr19 chr20 chr21 chr22 chrX chrY | \
-samtools sort -@ 8 -o SRR14103347_final.bam -
+samtools view -@ 16 -f 3 -b -F 4 SRR14103347_deduplicated.bam chr1 chr2 chr3 chr4 chr5 chr6 chr7 chr8 chr9 chr10 chr11 chr12 chr13 chr14 chr15 chr16 chr17 chr18 chr19 chr20 chr21 chr22 chrX chrY | \
+samtools sort -@ 16 -o SRR14103347_final.bam -
 ```
 
 After the `.bam` file has filtered, we will next convert the read entries to BED intervals that represent the read as Tn5 cut sites.
 
 ## Generating Tn5 cut site signal tracks: Filtered BAM to Bigwig
 
-The underlying enzyme that enables ATAC-seq is the Tn5 transposase. We want to leverage our knowledge of Tn5 biology and enzyme action to better resolve the exact location that the DNA was cut. We will generate cutsites using `bedtools bamtobed`, `bedtools slop`, and `awk`. For a more detailed description of Tn5 action, check out the original ATAC-seq publication from Jason Buenrostro[@Buenrostro2013].
+The underlying enzyme that enables ATAC-seq is the Tn5 transposase. We want to leverage our knowledge of Tn5 biology and enzyme action to better resolve the exact location that the DNA was cut. We will generate cutsites using `bedtools bamtobed`, `bedtools slop`, and `awk`. For a more detailed description of Tn5 action during ATAC-seq, check out the original ATAC-seq publication from Jason Buenrostro[@Buenrostro2013], the [`HINT-ATAC`](https://genomebiology.biomedcentral.com/track/pdf/10.1186/s13059-019-1642-2.pdf) paper, and the publication describing [Tn5 for high-throughput sequencing](https://genomebiology.biomedcentral.com/articles/10.1186/gb-2010-11-12-r119).
 
 The key steps to generating the ATAC-seq signal track are:
 
 1) Shift reads +4 bp on the (+) strand and -5 bp on the (-) strand.
 2) Slop cut sites to 40 bp to smooth the sparse cutsite signal.
 
-### Tn5 5' read correction and inferring Tn5 sites
+### Tn5 5' read shifting and inferring Tn5 sites
 
-The Tn5 transposase has a bias in how far it inserts the sequencing adapter compared to where it cut the DNA strand. This bias has been shown to result in a 4 bp difference on the (+) strand and a 5 bp difference on the (-) strand at the 5' position.
+The Tn5 transposase homodimer cuts DNA to insert sequencing adapters. During transposition, two single stranded DNA ends are left at the 5' end that are 9bp long. The figure below is adapted from the HINT-ATAC publication and shows the crystal structure of Tn5 compared to the DNA it is bound to (Figure 8). Tn5 action causes two single strand 5' ends that are 9 bp long that are ligated to adapters.
 
-I take the BAM file and convert each read to an interval in a BED file. I then use awk to shift the reads the appropriate distance based on the strand. Another step is to take the Tn5 bias corrected reads and then find the insertion site and then center the signal over the insertion site. The signal should be centered over the 5' end of the read. In [BED intervals](https://angus.readthedocs.io/en/2013/_static/interval-datatypes.pdf) the 5' of the (+) strand is found as the chromosome start position (column 2) and the (-) strand is found as the chromosome end position (column 3). We also center the signal in between 20 bp regions that represent the width of the Tn5 transposase based on x-ray crystallography. This will provide us with regions of the genome that are occupied by Tn5 which are regions that are representative of open chromatin.
+![Hint ATAC figure 1C](figures/HINT-ATAC_fig1C.png)
+<figcaption align = "center"><i>Fig.8 - HINT-ATAC Figure 1C. This figure from the HINT-ATAC publication shows the Tn5 dimer cutting DNA. Tn5 leaves two single stranded ends that are 9 bp long on the 5' end of DNA. Adapters are attached to the ends of the 9bp long sequence.</i></figcaption>
+</p>
 
-I used the following example code to generate the Tn5 binding sites:
+Due to the 9 bp overhang, the read end does not correspond to the Tn5 cut site location. The true cut site location is located at the +5 bp position from the read end (Figure 9).  
 
-```bash
-bedtools bamtobed -i {Input_BAM} > ATAC_reads.bed
-```
+![Hint ATAC figure 1C](figures/HINT-ATAC_fig1A.png)
+<figcaption align = "center"><i>Fig.9 - HINT-ATAC Figure 1A. This figure from the HINT-ATAC publication shows the true middle of the Tn5 cut site is +5 from the 5' end of the read.</i></figcaption>
+</p>
 
-This is an example of raw reads converted to BED:
+Identifying the exact cut site of the Tn5 enzyme allows for inferring the true position of the enzyme and its cleavage point. To find the true cut site, the reads are shifted + 4 bp on the (+) strand and a -5 bp on the (-) strand.
 
-```bash
-chr1|9988|10063|SRR5427886.6419238/1|255|+
-chr1|9989|10064|SRR5427886.21797648/1|255|+
-chr1|9989|10047|SRR5427886.23684048/2|255|+
-chr1|9992|10068|SRR5427886.18590314/1|255|+
-chr1|10039|10112|SRR5427886.8368275/1|255|+
-chr1|10039|10115|SRR5427886.14859423/1|255|+
-chr1|10039|10113|SRR5427886.30170568/1|255|+
-chr1|10039|10113|SRR5427886.30170568/2|255|-
-chr1|10044|10118|SRR5427886.3858810/1|255|+
-chr1|10051|10124|SRR5427886.16783385/2|255|+
-```
+#### Converting BAM to BED
 
-We then shift the reads by +4 or -5 to get the bias corrected read location:
+We will convert our reads in the format of a `.bam` file to a `.bed` file where each read corresponds to a row in the file. This method will result in both ends of the paired end fragments being considered during signal generation. We use [`bedtools bamtobed`](https://bedtools.readthedocs.io/en/latest/content/tools/bamtobed.html) to perform this conversion.
+
+Example command:
 
 ```bash
-awk 'BEGIN {OFS = "\t"} ; {if ($6 == "+") print $1, $2 + 4, $3 + 4, $4, $5, $6; else print $1, $2 - 5, $3 - 5, $4, $5, $6}' ATAC_reads.bed > ATAC_reads_BiasCorrected.bed
+bedtools bamtobed -i SRR14103347_final.bam > SRR14103347_reads.bed
 ```
 
-This is an example of reads shifted by +4 or -5:
+This is an example of the output from converting the `.bam` to `.bed`:
 
 ```bash
-chr1|100000023|100000063|SRR5427887.27593609/2|255|+
-chr1|100000066|100000106|SRR5427886.8310791/1|255|-
-chr1|100000068|100000108|SRR5427887.838685/2|255|-
-chr1|100000077|100000117|SRR5427886.37495580/1|255|-
-chr1|100000077|100000117|SRR5427886.37503415/1|255|-
-chr1|100000077|100000117|SRR5427886.37503417/1|255|-
-chr1|1000001|1000041|SRR5427887.27980767/2|255|+
-chr1|10000013|10000053|SRR5427887.23286270/2|255|+
-chr1|100000148|100000188|SRR5427887.18134527/2|255|-
-chr1|100000157|100000197|SRR5427887.18134527/1|255|+
+chr1	9989	10087	SRR14103347.10889469/1	0	+
+chr1	9989	10083	SRR14103347.30379212/1	6	+
+chr1	9990	10057	SRR14103347.15135894/1	0	+
+chr1	9991	10090	SRR14103347.11934073/1	2	+
+chr1	9996	10047	SRR14103347.10094158/1	6	+
+chr1	9996	10095	SRR14103347.18169633/1	0	+
+chr1	9996	10095	SRR14103347.25344866/1	1	+
+chr1	9996	10047	SRR14103347.41806681/2	2	+
+chr1	9997	10098	SRR14103347.22439821/2	2	+
+chr1	9997	10098	SRR14103347.31445403/1	1	+
 ```
 
-The final step is to center the signal over the 5' end of the read that represents the Tn5 transposase binding event. You can use different window sizes depending on your needs. The Tn5 transposase is ~40 bp wide so I used a 40 bp width in the example below. The original Miraldi lab protocol was to use a 50bp window over the insertion size. Other groups have also used larger window sizes or only a single base pair. The window around the Tn5 cut size helps to smooth the signal out. It also provides biological insight into what is bound as the site.
+These `.bed` files can be large as they are not compressed and are plain text. If you are keeping these files you should `gzip` them.
+
+#### Shift read positions and find cut sites
+
+In [BED intervals](https://angus.readthedocs.io/en/2013/_static/interval-datatypes.pdf) the 5' of the (+) strand is found as the chromosome start position (column 2) and the (-) strand is found as the chromosome end position (column 3).
+
+Once the reads are in `.bed` format, shifting the reads is easy with `awk`. In addition to shifting the reads. We only care about the position of the cut site, so we create a 1 bp window around the start 5' of the BED interval.
+
+Example:
 
 ```bash
-awk 'BEGIN {OFS = "\t"} ; {if ($6 == "+") print $1, $2 - 20, $2 + 20, $4, $5, $6; else print $1, $3 - 20, $3 + 20, $4, $5, $6}' ATAC_reads_BiasCorrected.bed > Tn5BindingSites.bed
-```
-This is an example of inferring Tn5 binding sizes from bias corrected reads:
-
-```zsh
-chr1	9986	10026	J00118:569:HGKLCBBXY:6:1125:30847:1244/1	255	+
-chr1	9986	10026	J00118:569:HGKLCBBXY:6:2114:14813:44042/1	255	+
-chr1	9987	10027	J00118:569:HGKLCBBXY:6:1104:14570:44711/1	255	+
-chr1	9987	10027	J00118:569:HGKLCBBXY:6:1103:14702:36816/1	255	+
-chr1	9987	10027	J00118:569:HGKLCBBXY:6:1109:26971:13060/2	255	+
-chr1	9987	10027	J00118:569:HGKLCBBXY:6:1109:27539:27971/2	255	+
-chr1	9987	10027	J00118:569:HGKLCBBXY:6:1111:27082:45361/2	255	+
-chr1	9987	10027	J00118:569:HGKLCBBXY:6:1116:19126:8154/1	255	+
-chr1	9987	10027	J00118:569:HGKLCBBXY:6:1115:16457:35251/2	255	+
-chr1	9987	10027	J00118:569:HGKLCBBXY:6:1116:15493:33545/1	255	+
+awk 'BEGIN {OFS = "\t"} ; {if ($6 == "+") print $1, $2 + 4, $2 + 5, $4, $5, $6; else print $1, $3 - 5, $3 - 4, $4, $5, $6}' SRR14103347_reads.bed > SRR14103347_reads_shifted.bed
 ```
 
-The problem with the above approach is that the chromosome sizes are ignored and you have a chance of getting entries that are beyond the chromosome position. So you can use slop in place of awk to get Tn5 sites centered around the 5' end.
+This is an example of shifted reads:
+
+```bash
+chr1	9993	9994	SRR14103347.10889469/1	0	+
+chr1	9993	9994	SRR14103347.30379212/1	6	+
+chr1	9994	9995	SRR14103347.15135894/1	0	+
+chr1	9995	9996	SRR14103347.11934073/1	2	+
+chr1	10000	10001	SRR14103347.10094158/1	6	+
+chr1	10000	10001	SRR14103347.18169633/1	0	+
+chr1	10000	10001	SRR14103347.25344866/1	1	+
+chr1	10000	10001	SRR14103347.41806681/2	2	+
+chr1	10001	10002	SRR14103347.22439821/2	2	+
+chr1	10001	10002	SRR14103347.31445403/1	1	+
+```
+
+#### Smooth signal using known Tn5 dimer width
+
+The final step is to center the signal over the 5' end of the read that represents the Tn5 transposase binding event. This will provide us with regions of the genome that are occupied by Tn5 which requires a minimal ~40bp accessible region to cleave DNA. The window around the Tn5 cut size also helps to smooth the sparse cut site signal.
+
+#### One line to run them all
+
+The above commands can be strung together into a single bash pipe for maximum efficiency!
 
 ```bash
 bedtools bamtobed -i {Input_BAM} | \
 awk 'BEGIN {OFS = "\t"} ; {if ($6 == "+") print $1, $2 + 4, $2 + 4, $4, $5, $6; else print $1, $3 - 5, $3 - 5, $4, $5, $6}' | \
 bedtools slop -i - -g hg38.chrom.sizes -b 20 | \
 sort -k 1,1 > ${Tn5_binding_sites_bed_filename}
-```
-
-This is an example of using the one line code with the above data. The results are the same as going through each step.
-
-```zsh
-chr1	9986	10026	J00118:569:HGKLCBBXY:6:1125:30847:1244/1	255	+
-chr1	9986	10026	J00118:569:HGKLCBBXY:6:2114:14813:44042/1	255	+
-chr1	9987	10027	J00118:569:HGKLCBBXY:6:1104:14570:44711/1	255	+
-chr1	9987	10027	J00118:569:HGKLCBBXY:6:1103:14702:36816/1	255	+
-chr1	9987	10027	J00118:569:HGKLCBBXY:6:1109:26971:13060/2	255	+
-chr1	9987	10027	J00118:569:HGKLCBBXY:6:1109:27539:27971/2	255	+
-chr1	9987	10027	J00118:569:HGKLCBBXY:6:1111:27082:45361/2	255	+
-chr1	9987	10027	J00118:569:HGKLCBBXY:6:1116:19126:8154/1	255	+
-chr1	9987	10027	J00118:569:HGKLCBBXY:6:1115:16457:35251/2	255	+
-chr1	9987	10027	J00118:569:HGKLCBBXY:6:1116:15493:33545/1	255	+
 ```
 
 ## Generating bigwig files based on read normalized Tn5 tag counts
