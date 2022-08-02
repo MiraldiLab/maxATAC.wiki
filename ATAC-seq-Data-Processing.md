@@ -13,8 +13,8 @@ This walkthrough details the steps that are necessary for retrieving and process
 
 The overall workflow is implemented in several ways:
 
-1) The `maxATAC prepare` function to process BAM files to bigwigs.
-2) [snakeATAC](https://github.com/tacazares/snakeATAC), a snakemake pipeline for ATAC-seq.
+1) The [`maxatac prepare`](https://github.com/MiraldiLab/maxATAC/blob/main/docs/readme/prepare.md#Prepare) function to process BAM files to min-max normalized bigwigs.
+2) [snakeATAC](https://github.com/tacazares/snakeATAC), a snakemake pipeline for ATAC-seq to process data from SRA.
 3) A [common workflow language](https://github.com/Barski-lab/workflows/blob/master/devel/miraldi/atacseq-pe-bowtie2.cwl) pipeline for ATAC-seq.
 4) A [simple](https://github.com/MiraldiLab/maxATAC_data/blob/main/scripts/ATAC/ATAC_bowtie2_pipeline.sh) shell script.
 
@@ -43,11 +43,11 @@ ___
 
 Millions of next generation experiments have been performed across the world and deposited in public databases for free use by other scientists. Often, you will find yourself wanting to retrieve experimental data that might have been performed by another group to compare or supplement your own work. The quick access to sequencing data for use across the world is a hallmark of the National Center for Biotechnology Information ([NCBI](https://www.ncbi.nlm.nih.gov/)) databases such the short read archive ([SRA](https://www.ncbi.nlm.nih.gov/sra)) and gene expression omnibus ([GEO](https://www.ncbi.nlm.nih.gov/geo/)) [@Wheeler2008].
 
-GEO is a database that catalogues experimental data such as sequencing data, data analysis, and expression data related to the study of gene expression grouped by project[@Wheeler2008]. The GEO database helps organize sequencing data into coherent experiments and projects that are labeled by an accession that starts with the prefix `GSM` or `GSE`. 
+GEO is a database that catalogues experimental data such as sequencing data, data analysis, and expression data related to the study of gene expression grouped by project[@Wheeler2008]. The GEO database helps organize sequencing data into coherent experiments and projects that are labeled by an accession that starts with the prefix `GSM` or `GSE`.
 
 Most GEO entries will link to an entry in the SRA database of raw sequencing data that was used in the experiments. We use the GEO database to identify the raw sequencing data in the form of a `.sra` file that are stored in the SRA database.
 
-The `.sra` files represent the raw data associated with a `SRR` ID record. We consider these to be technical replicates. The `SRX` ID is used to organize the may `SRR` IDs that can be associated with an experiment. We consider the `SRX` ID the biological replicate. 
+The `.sra` files represent the raw data associated with a `SRR` ID record. We consider these to be technical replicates. The `SRX` ID is used to organize the may `SRR` IDs that can be associated with an experiment. We consider the `SRX` ID the biological replicate.
 
 In addition to GEO, we will use data from the Encyclopedia of DNA Elements ([ENCODE](https://www.encodeproject.org/)) [@Abascal2020] to supplement annotations available from GEO. The ENCODE data are QC'd, annotated, and reproducibility processed compared to data randomly generated and dumped in GEO. There is also overlap between the two databases, but sometimes there is a lag in deposits and annotations.
 
@@ -121,7 +121,7 @@ Steps for downloading `.sra` files with SRAtoolkit:
 
 The input to the prefetch function is the `SRR` or `SRX` ID.
 
-```zsh
+```bash
 ▶ prefetch SRR14103347
 
 2022-07-26T16:36:20 prefetch.2.10.1: 1) Downloading 'SRR14103347'...
@@ -135,7 +135,7 @@ The input to the prefetch function is the `SRR` or `SRX` ID.
 
 You do not need to prefetch the `.sra` file before using `fasterq-dump`, but prefetching helps pre-download files for faster dumping. You can change the `-e` flag to fit the number of cores available.
 
-```zsh
+```bash
 ▶ fasterq-dump -e 2 SRR14103347
 spots read      : 45,575,539
 reads read      : 91,151,078
@@ -146,7 +146,7 @@ reads written   : 91,151,078
 
 The `fasterq-dump` function does not gzip files as they are converted to `.fastq`. This results in pretty large plain-text `.fastq` files. For example, the `.fastq` files for `SRR14103347` total 24GB.
 
-```zsh
+```bash
 ▶ du -h SRR14103347_*.fastq
  12G	SRR14103347_1.fastq
  12G	SRR14103347_2.fastq
@@ -173,10 +173,10 @@ The following code assumes that the technical replicates are in the same directo
 
 ```bash
 # cat read 1 technical replicates
-cat *_1.fastq.gz > ${srx}_1.fastq.gz
+▶ cat *_1.fastq.gz > ${srx}_1.fastq.gz
 
 # cat read 2 technical replicates
-cat *_2.fastq.gz > ${srx}_2.fastq.gz
+▶ cat *_2.fastq.gz > ${srx}_2.fastq.gz
 ```
 
 ___
@@ -208,8 +208,8 @@ We will also use `FastQC` to assess read quality after adapter trimming. A wonde
 
 The command for fastqc is simple. The `-t 8` flag is used to set how many threads are available. Then the user provides a list of `.fastq` files. These files can be gzipped. Below is an example command and output.
 
-```zsh
-$ fastqc -t 8 *gz
+```bash
+▶ fastqc -t 8 *gz
 
 Started analysis of SRR14103347_1.fastq.gz
 Started analysis of SRR14103347_2.fastq.gz
@@ -230,7 +230,7 @@ The output of `FastQC` is a `.html` file and a `.zip` file with the data used in
 
 The [PHRED](https://en.wikipedia.org/wiki/Phred_quality_score) score describes the quality of the base call from the sequencing machine. This value corresponds to:
 
-$$ Q = -10\ log_{10}(P) $$
+$$Q=-10\ log_{10}(P)$$
 
 Where Q is the PHRED score and P is the base-calling error probability.
 
@@ -334,8 +334,8 @@ We use [`Trim Galore!`](https://github.com/FelixKrueger/TrimGalore) to trim adap
 
 We use the following command to trim adapters from reads:
 
-```zsh
-(atac) bash-4.2$ trim_galore -q 30 -paired -j 4 SRR14103347_1.fastq.gz SRR14103347_2.fastq.gz
+```bash
+▶ trim_galore -q 30 -paired -j 4 SRR14103347_1.fastq.gz SRR14103347_2.fastq.gz
 ```
 
 The `-q` flag keeps only reads with a [PHRED](#a-note-on-phred-scores) score 30 or greater.
@@ -352,7 +352,7 @@ ___
 
 All of the parameters for the environment and run are listed on startup of `Trim Galore!`. The program will test for different version of cutadapt, whether pigz is installed, and what adapters are detected from sampling the reads.
 
-```zsh
+```bash
 Path to Cutadapt set as: 'cutadapt' (default)
 Cutadapt seems to be working fine (tested command 'cutadapt --version')
 Cutadapt version: 1.18
@@ -370,7 +370,7 @@ ___
 
 `Trim Galore!` will start with auto-detecting adapters using a subsample of the reads. Any matches are reported. 
 
-```zsh
+```bash
 AUTO-DETECTING ADAPTER TYPE
 ===========================
 Attempting to auto-detect adapter type from the first 1 million sequences of the first file (>> SRR14103347_1.fastq.gz <<)
@@ -389,7 +389,7 @@ Writing report to 'SRR14103347_1.fastq.gz_trimming_report.txt'
 
 After adapters have been identified, use cutadapt to trim adapters from reads for the detected sequence:
 
-```zsh
+```bash
 SUMMARISING RUN PARAMETERS
 ==========================
 Input filename: SRR14103347_1.fastq.gz
@@ -416,7 +416,7 @@ ___
 
 This next step shows the results from trimming the reads for bases with PHRED <30 and removing adapter contamination. The sequence `CTGTCTCTTATA` is searched for in all of the 3' ends of the sequencing reads.
 
-```zsh
+```bash
   >>> Now performing quality (cutoff '-q 30') and adapter trimming in a single pass for the adapter sequence: 'CTGTCTCTTATA' from file SRR14103347_1.fastq.gz <<<
 10000000 sequences processed
 20000000 sequences processed
@@ -467,7 +467,7 @@ The above statistics show that about 54% of reads have adapters detected. There 
 
 The same statistics are generated for read2, but only the summary results are shown for brevity.
 
-```zsh
+```bash
 === Summary ===
 
 Total reads processed:              45,575,539
@@ -491,7 +491,7 @@ At the end of the process read pairs are validated for size according to the [`T
 
 >This step removes entire read pairs if at least one of the two sequences became shorter than a certain threshold.
 
-```zsh
+```bash
 >>>>> Now validing the length of the 2 paired-end infiles: SRR14103347_1_trimmed.fq.gz and SRR14103347_2_trimmed.fq.gz <<<<<
 Writing validated paired-end Read 1 reads to SRR14103347_1_val_1.fq.gz
 Writing validated paired-end Read 2 reads to SRR14103347_2_val_2.fq.gz
@@ -506,10 +506,6 @@ Deleting both intermediate output files SRR14103347_1_trimmed.fq.gz and SRR14103
 ```
 
 The output of `Trim Galore!` that will be aligned to the genome will have the extension `_{read}_val_{read}_.fq.gz` like the file `SRR14103347_1_val_1.fq.gz`.
-
-___
-
-### Post-trimming QC comparison
 
 ___
 
@@ -546,7 +542,7 @@ We use the following command for aligning reads to the hg38 reference genome, ma
 ***After generating a `.bam` file using the code below, you can use the [`maxatac prepare`](https://github.com/MiraldiLab/maxATAC/blob/main/docs/readme/prepare.md#Prepare) function to perform the filtering and signal generation.***
 
 ```bash
- bash-4.2$ bowtie2 --very-sensitive --maxins 2000 -p 16 -x ./hg38/bowtie2_index/hg38 -1 SRR14103347_1_val_1.fq.gz -2 SRR14103347_2_val_2.fq.gz -S SRX10475183.sam
+▶ bowtie2 --very-sensitive --maxins 2000 -p 16 -x ./hg38/bowtie2_index/hg38 -1 SRR14103347_1_val_1.fq.gz -2 SRR14103347_2_val_2.fq.gz -S SRX10475183.sam
 ```
 
 The `--very-sensitive` setting defines a set of preset parameters for the matching algorithm that prioritize [accuracy over speed](http://bowtie-bio.sourceforge.net/bowtie2/manual.shtml).
@@ -561,8 +557,8 @@ The `-S` flag creates a `.sam` file as the output. This might not be the most ef
 
 The output from `bowtie2` are simple summary statistics about alignment rate, number of discordant reads, and number of multi-mapped reads.
 
-```zsh
-$ bowtie2 --very-sensitive --maxins 2000 -p 16 -x ./hg38/bowtie2_index/hg38 -1 SRR14103347_1_val_1.fq.gz -2 SRR14103347_2_val_2.fq.gz -S SRR14103347.sam
+```bash
+▶ bowtie2 --very-sensitive --maxins 2000 -p 16 -x ./hg38/bowtie2_index/hg38 -1 SRR14103347_1_val_1.fq.gz -2 SRR14103347_2_val_2.fq.gz -S SRR14103347.sam
 43695552 reads; of these:
   43695552 (100.00%) were paired; of these:
     1391108 (3.18%) aligned concordantly 0 times
@@ -596,7 +592,7 @@ The first step will be to filter the reads by their MAPQ score and then[sort the
 
 ```bash
 # Sort by NAME http://www.htslib.org/doc/samtools-sort.html
-samtools view -@ 8 -b -u -q 30 SRR14103347.bam | \
+▶ samtools view -@ 8 -b -u -q 30 SRR14103347.bam | \
 samtools sort -@ 8 -n -o SRR14103347_namesorted_q30.bam -
 ```
 
@@ -608,11 +604,11 @@ After the reads are sorted by their names, [`samtools fixmate`](http://www.htsli
 
 ```bash
 # Fixmate and sort by POSITION then index http://www.htslib.org/doc/samtools-fixmate.html
-samtools fixmate -@ 8 -m SRR14103347_namesorted.bam - | \
+▶ samtools fixmate -@ 8 -m SRR14103347_namesorted.bam - | \
 samtools sort -@ 8 -o SRR14103347_fixmates.bam -
 
 # The file needs to be indexed after sorting by position
-samtools index -@ 8 SRR14103347_fixmates.bam
+▶ samtools index -@ 8 SRR14103347_fixmates.bam
 ```
 
 #### Mark duplicates and remove them
@@ -621,17 +617,17 @@ The final step requires using [`samtools markdup`](http://www.htslib.org/doc/sam
 
 ```bash
 # Mark duplicates, remove, sort, index
-samtools markdup -@ 8 -r -s SRR14103347_fixmates.bam - | \
+▶ samtools markdup -@ 8 -r -s SRR14103347_fixmates.bam - | \
 samtools sort -@ 8 -o SRR14103347_deduplicated.bam -
 
-samtools index SRR14103347_deduplicated.bam
+▶ samtools index SRR14103347_deduplicated.bam
 ```
 
 The `-r` flag with `samtools markdup` is used to remove the duplicates from the file.
 
 The `-s` flag with `samtools markdup` prints some summary statistics shown below.
 
-```zsh
+```bash
 READ 87391104 WRITTEN 70733337
 EXCLUDED 2307127 EXAMINED 85083977
 PAIRED 84760956 SINGLE 323021
@@ -652,7 +648,7 @@ We want to remove reads that are unmapped and singletons because we will use `be
 This is an example:
 
 ```bash
-samtools view -@ 16 -f 3 -b -F 4 SRR14103347_deduplicated.bam chr1 chr2 chr3 chr4 chr5 chr6 chr7 chr8 chr9 chr10 chr11 chr12 chr13 chr14 chr15 chr16 chr17 chr18 chr19 chr20 chr21 chr22 chrX chrY | \
+▶ samtools view -@ 16 -f 3 -b -F 4 SRR14103347_deduplicated.bam chr1 chr2 chr3 chr4 chr5 chr6 chr7 chr8 chr9 chr10 chr11 chr12 chr13 chr14 chr15 chr16 chr17 chr18 chr19 chr20 chr21 chr22 chrX chrY | \
 samtools sort -@ 16 -o SRR14103347_final.bam -
 ```
 
@@ -681,9 +677,9 @@ Due to the 9 bp overhang, the read end does not correspond to the Tn5 cut site l
 <figcaption align = "center"><i>Fig.9 - HINT-ATAC Figure 1A. This figure from the HINT-ATAC publication shows the true middle of the Tn5 cut site is +5 from the 5' end of the read.</i></figcaption>
 </p>
 
-Identifying the exact cut site of the Tn5 enzyme allows for inferring the true position of the enzyme and its cleavage point. To find the true cut site, the reads are shifted + 4 bp on the (+) strand and a -5 bp on the (-) strand.
+Identifying the exact cut site of the Tn5 enzyme allows for inferring the position of the enzyme and its cleavage point. To find the true cut site, the reads are shifted + 4 bp on the (+) strand and a -5 bp on the (-) strand.
 
-#### Converting BAM to BED
+#### Converting a `.bam` to `.bed`
 
 We will convert our reads in the format of a `.bam` file to a `.bed` file where each read corresponds to a row in the file. This method will result in both ends of the paired end fragments being considered during signal generation. We use [`bedtools bamtobed`](https://bedtools.readthedocs.io/en/latest/content/tools/bamtobed.html) to perform this conversion.
 
@@ -696,6 +692,7 @@ bedtools bamtobed -i SRR14103347_final.bam > SRR14103347_reads.bed
 This is an example of the output from converting the `.bam` to `.bed`:
 
 ```bash
+▶ head SRR14103347_reads.bed
 chr1	9989	10087	SRR14103347.10889469/1	0	+
 chr1	9989	10083	SRR14103347.30379212/1	6	+
 chr1	9990	10057	SRR14103347.15135894/1	0	+
@@ -719,12 +716,13 @@ Once the reads are in `.bed` format, shifting the reads is easy with `awk`. In a
 Example:
 
 ```bash
-awk 'BEGIN {OFS = "\t"} ; {if ($6 == "+") print $1, $2 + 4, $2 + 5, $4, $5, $6; else print $1, $3 - 5, $3 - 4, $4, $5, $6}' SRR14103347_reads.bed > SRR14103347_reads_shifted.bed
+▶ awk 'BEGIN {OFS = "\t"} ; {if ($6 == "+") print $1, $2 + 4, $2 + 5, $4, $5, $6; else print $1, $3 - 5, $3 - 4, $4, $5, $6}' SRR14103347_reads.bed > SRR14103347_reads_shifted.bed
 ```
 
 This is an example of shifted reads:
 
 ```bash
+▶ head SRR14103347_reads_shifted.bed
 chr1	9993	9994	SRR14103347.10889469/1	0	+
 chr1	9993	9994	SRR14103347.30379212/1	6	+
 chr1	9994	9995	SRR14103347.15135894/1	0	+
@@ -739,25 +737,204 @@ chr1	10001	10002	SRR14103347.31445403/1	1	+
 
 #### Smooth signal using known Tn5 dimer width
 
-The final step is to center the signal over the 5' end of the read that represents the Tn5 transposase binding event. This will provide us with regions of the genome that are occupied by Tn5 which requires a minimal ~40bp accessible region to cleave DNA. The window around the Tn5 cut size also helps to smooth the sparse cut site signal.
+The final step is to center the signal over the 5' end of the read that represents the Tn5 transposase binding event. This will provide us with regions of the genome that are occupied by Tn5 which requires a [minimal ~40bp accessible region to cleave DNA]([figures/tn5_biology.png](https://genomebiology.biomedcentral.com/articles/10.1186/gb-2010-11-12-r119)). The window around the Tn5 cut size also helps to smooth the sparse cut site signal.
+
+![Tn5 Width](figures/tn5_biology.png)
+<figcaption align = "center"><i>Figure 10. Figure 4 from Adey 2010 et al. This figure shows that Tn5 has an approximate size of 38 bp between cut sites.</i></figcaption>
+</p>
+
+Example code:
+
+```bash
+▶ bedtools slop -i SRR14103347_reads_shifted.bed.gz \
+-g hg38.chrom.sizes \
+-b 20 > SRR14103347_Tn5_slop20.bed
+```
+
+This is an example of reads with a `-b 20`:
+
+```bash
+▶ head SRR14103347_Tn5_slop20.bed
+chr1	9973	10014	SRR14103347.10889469/1	0	+
+chr1	9973	10014	SRR14103347.30379212/1	6	+
+chr1	9974	10015	SRR14103347.15135894/1	0	+
+chr1	9975	10016	SRR14103347.11934073/1	2	+
+chr1	9980	10021	SRR14103347.10094158/1	6	+
+chr1	9980	10021	SRR14103347.18169633/1	0	+
+chr1	9980	10021	SRR14103347.25344866/1	1	+
+chr1	9980	10021	SRR14103347.41806681/2	2	+
+chr1	9981	10022	SRR14103347.22439821/2	2	+
+chr1	9981	10022	SRR14103347.31445403/1	1	+
+```
+
+#### Remove blacklisted regions
+
+There are many lists of exclusion regions available online. The list we curated for maxATAC was developed for ATAC-seq data specifically. Below is a list of blacklists that have been curated for maxATAC and their coverage statistics of the hg38 genome.
+
+|              file             | Number of Intervals | Total bps covered | Percent hg38 covered |
+|:-----------------------------:|:-------------------:|:-----------------:|----------------------|
+| [ENCFF356LFX.bed](https://www.encodeproject.org/files/ENCFF356LFX/)               | 910                 | 71,570,285          | 2.17                 |
+| [hg38-blacklist.v2.bed](https://github.com/Boyle-Lab/Blacklist/blob/master/lists/hg38-blacklist.v2.bed.gz)         | 636                 | 227,162,400         | 6.886                |
+| [hg38_centromeres.bed](https://genome.ucsc.edu/cgi-bin/hgTables)          | 109                 | 59,546,786          | 1.805                |
+| [hg38_gaps.bed](https://genome.ucsc.edu/cgi-bin/hgTables)                 | 827                 | 161,348,343         | 4.891                |
+| [hg38_maxatac_blacklist.bed](https://github.com/MiraldiLab/maxATAC_data/blob/main/hg38/hg38_maxatac_blacklist.bed)    | 376                 | 217,585,970         | 6.596                |
+| hg38_maxatac_blacklist_V2.bed | 1,667                | 275,198,132         | 8.342                |
+| [hg38_segmental_dups_chrM.bed](https://genome.ucsc.edu/cgi-bin/hgTables)  | 12                  | 36,418             | 0.001                |
+
+Example code:
+
+```bash
+▶ bedtools intersect -a SRR14103347_Tn5_slop20.bed -b /data/miraldiLab/databank/genome_inf/hg38/hg38_maxatac_blacklist_V2.bed -v > SRR14103347_Tn5_slop20_blacklisted.bed
+```
+
+This example had `1,952,443` of `66,223,862` Tn5 sites overlapping blacklist regions.
+
+```bash
+▶ wc -l SRR14103347_Tn5_slop20_blacklisted.bed
+64271419 SRR14103347_Tn5_slop20_blacklisted.bed
+
+▶ wc -l SRR14103347_Tn5_slop20.bed
+66223862 SRR14103347_Tn5_slop20.bed
+```
 
 #### One line to run them all
 
 The above commands can be strung together into a single bash pipe for maximum efficiency!
 
 ```bash
-bedtools bamtobed -i {Input_BAM} | \
+▶ bedtools bamtobed -i SRR14103347.bam | \
 awk 'BEGIN {OFS = "\t"} ; {if ($6 == "+") print $1, $2 + 4, $2 + 4, $4, $5, $6; else print $1, $3 - 5, $3 - 5, $4, $5, $6}' | \
 bedtools slop -i - -g hg38.chrom.sizes -b 20 | \
-sort -k 1,1 > ${Tn5_binding_sites_bed_filename}
+bedtools intersect -a - -b hg38_maxatac_blacklist_V2.bed -v | \
+sort -k 1,1 > SRR14103347_Tn5_slop20_blacklisted.bed
 ```
 
-## Generating bigwig files based on read normalized Tn5 tag counts
+## Generating genome-wide signal tracks of Tn5 counts
+
+The final steps in processing your ATAC-seq data is to generate genome-wide signal tracks in `.bigwig` format that represent Tn5 counts at single-nucleotide resolution.
+
+The overall steps are:
 
 1) Convert Tn5 sites in `.bed` format to `.bedgraph` format where each position is a count of Tn5 intervals at each genomic location.
 2) Convert Tn5 `.bedgraph` to `.bigwig` that is normalized by sequencing depth
 
-I used bedtools genomecov with the -bg flag. I performed the Tn5 BED to BEDgraph conversion for each replicate. The results should be a 4 column file that count in the 4th column representing the Tn5 count in that interval. I used the original BAM to get the mapped read count from the header.
+### Convert Tn5 `.bed` to `.bedgraph` of read-depth normalized counts
+
+The blacklisted Tn5 counts file is used as input to `bedtools genomecov` with the `-bg` and `-scale` flags.
+
+The `-bg` flag will output the counts in bedgraph format where the 4th column in the file corresponds to the Tn5 count.
+
+Briefly, `.bedgraph` files are like `.bed` files, but represent ranges of values.
+
+For example:
+
+```bash
+▶ bedtools genomecov -i SRR14103347_Tn5_slop20_blacklisted.bed \
+-g hg38.chrom.sizes \
+-bg > SRR14103347_Tn5_slop20_blacklisted.bedgraph
+
+▶ head SRR14103347_Tn5_slop20_blacklisted.bedgraph
+chr1	792554	792595	1
+chr1	792617	792658	1
+chr1	792838	792879	1
+chr1	792884	792966	1
+chr1	792982	793023	1
+chr1	793050	793075	1
+chr1	793075	793091	2
+chr1	793091	793116	1
+chr1	793213	793220	1
+chr1	793220	793243	2
+```
+
+The `-scale` flag will normalize the signal at each position. We want to normalize the count by the # of mapped reads.
+
+#### Calculating scale factor
+
+The below sections walk through how to calculate the scale factor for the `-scale` flag.
+
+##### Count the number of mapped reads
+
+You can get the number of mapped reads from the `.bam` file used as input to the [`bedtools bamtobed`](ATAC-seq-Data-Processing.md#convert-tn5-bed-to-bedgraph-of-read-depth-normalized-counts) function. The `-c` flag counts the reads. The [`-F 260`](https://broadinstitute.github.io/picard/explain-flags.html) flag is used to exclude unmapped and non-primary alignments.
+
+```bash
+▶ mapped_reads=$(samtools view -c -F 260 SRR14103347_final.bam)
+▶ echo $mapped_reads
+66223862
+```
+
+##### Calculate the scale factor
+
+The scale factor is equal to each count divided by the mapped reads. Since `bedtools genomecov -scale` uses multiplication to apply to each value, we find the value 
+
+$$scale\ factor\ =\ (\frac{1}{\#\ of\ mapped\ reads})*20,000,000$$
+
+```bash
+▶ reads_factor=$(bc -l <<< "1/${mapped_reads}")
+▶ echo $reads_factor
+.00000001510029723123
+```
+
+Scale each value by `20,000,000`. This is a value that was chosen for the maxATAC publication based ont he median sequencing depth of data available in 2021.
+
+```bash
+▶ rpm_factor=$(bc -l <<< "${reads_factor} * 20000000")
+▶ echo ${rpm_factor}
+.30200594462460000000
+```
+
+We use the value `.30200594462460000000` for `bedtools genomecov -bg -scale`.
+
+#### Apply scale factor to `.bedgraph`
+
+The final output should be a scaled count in `.bedgraph` format. These files must be sorted by position before being used with downstream software.
+
+Example code:
+
+```bash
+▶ bedtools genomecov -i SRR14103347_Tn5_slop20_blacklisted.bed \
+-g hg38.chrom.sizes \
+-bg \
+-scale .30200594462460000000 | \
+LC_COLLATE=C sort -k1,1 -k2,2n > SRR14103347_Tn5_slop20_blacklisted_RP20M.bedgraph
+```
+
+Expected output:
+
+```bash
+▶ head SRR14103347_Tn5_slop20_blacklisted_RP20M.bedgraph
+chr1	792554	792595	0.302006
+chr1	792617	792658	0.302006
+chr1	792838	792879	0.302006
+chr1	792884	792966	0.302006
+chr1	792982	793023	0.302006
+chr1	793050	793075	0.302006
+chr1	793075	793091	0.604012
+chr1	793091	793116	0.302006
+chr1	793213	793220	0.302006
+chr1	793220	793243	0.604012
+```
+
+#### Convert `.bedgraph` to `.bigwig`
+
+[Bigwig files are compressed wiggle files](https://genome.ucsc.edu/goldenPath/help/bigWig.html). These files represent spans of values that can be quickly accessed and visualized. We work primarily with the `.bigwig` signal tracks when using `maxatac`. We use a tool provided by UCSC called [`bedGraphToBigWig`](https://genome.ucsc.edu/goldenpath/help/bigWig.html).
+
+The following code uses the read-depth normalized `.bedgraph` file of Tn5 count as input:
+
+```bash
+bedGraphToBigWig SRR14103347_Tn5_slop20_blacklisted_RP20M.bedgraph /data/miraldiLab/databank/genome_inf/hg38/hg38.chrom.sizes SRR14103347_Tn5_slop20_blacklisted_RP20M.bw
+```
+
+This represents the same information in the `.bedgraph` file, but in a more compressed and disk friendly format.
+
+```bash
+▶ du -h SRR14103347_Tn5_slop20_blacklisted_RP20M.bedgraph
+2.2G	SRR14103347_Tn5_slop20_blacklisted_RP20M.bedgraph
+
+▶ du -h SRR14103347_Tn5_slop20_blacklisted_RP20M.bw
+472M	SRR14103347_Tn5_slop20_blacklisted_RP20M.bw
+```
+
+#### Example script for converting `.bed` to read-depth normalized `.bigwig` files
 
 This is an example workflow for read normalizing your inferred Tn5 bed files. This code will take the inferred Tn5 sites and build the genome wide coverage track using information in the bam header:
 
@@ -797,14 +974,40 @@ bedGraphToBigWig ${bedgraph} ${2} ${bigwig}
 rm ${bedgraph}
 ```
 
+### Average biological replicate bigwig files
+
+If your experiments include multiple biological replicates for the same condition, you can average the normalized signal using `maxatac average`. The detailed instructions about using `maxatac average` are found in the [readme](average.md).
+
+Example command:
+
+```bash
+maxatac average --bigwigs bio.rep1.bigwig bio.rep2.bigwig --prefix IMR-90
+```
+
+### Min-max normalize the signal tracks
+
+Detailed instruction about min-max normalization implemented by maxATAC is documented in the [normalization readme](normalization.md).
+
+Example command:
+
+```bash
+maxatac normalize --signal GM12878_RP20M.bw --prefix GM12878 --output ./test --method min-max --max_percentile 99
+```
+
+___
+
+## Calling peaks with `macs2`
+
+___
+
 ## Overall QC
 
 ### Fragment distribution
 
-```zsh
+```bash
 bamPEFragmentSize -b {input} -p {threads} --binSize {params.bin_size} --blackListFileName {params.blacklist} --outRawFragmentLengths {output}
 ```
 
 ### Distribution of reads across chromosomes
 
-### Summarizing information with `MultiQC`
+### FRIP
