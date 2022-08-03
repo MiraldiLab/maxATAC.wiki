@@ -7,7 +7,7 @@ There are many ATAC-seq data processing pipelines available. For example:
 * [`ATACseqQC`](https://bioconductor.org/packages/release/bioc/html/ATACseqQC.html)
 * [`HINT-ATAC`](https://reg-gen.readthedocs.io/en/latest/hint/introduction.html)
 
-Additionally, an interactive tutorial on how to process ATAC-seq data is available from the [Galaxy Project Github page](https://galaxyproject.github.io/training-material/topics/epigenetics/tutorials/atac-seq/tutorial.html). All the methods mentioned use about the same approach for processing ATAC-seq, but do not include all of the steps to generate an ATAC-seq signal track that is normalized for maxATAC.
+Additionally, an interactive tutorial on how to process ATAC-seq data is available from the [Galaxy Project Github page](https://galaxyproject.github.io/training-material/topics/epigenetics/tutorials/atac-seq/tutorial.html). All the methods mentioned use about the same approach for processing ATAC-seq, but do not include all the steps to generate an ATAC-seq signal track that is normalized for maxATAC.
 
 This walkthrough details the steps that are necessary for retrieving and processing ATAC-seq data for use with maxATAC.
 
@@ -661,7 +661,9 @@ The underlying enzyme that enables ATAC-seq is the Tn5 transposase. We want to l
 The key steps to generating the ATAC-seq signal track are:
 
 1) Shift reads +4 bp on the (+) strand and -5 bp on the (-) strand.
-2) Slop cut sites to 40 bp to smooth the sparse cutsite signal.
+![Tn4 read shifting](figures/tn5_read_shift.png)
+2) Slop cut sites to 40 bp to smooth the sparse cut site signal. Image adapted from [`HINT-ATAC`](https://genomebiology.biomedcentral.com/track/pdf/10.1186/s13059-019-1642-2.pdf).
+![Slop size](figures/tn5_slop_size.png)
 
 ### Tn5 5' read shifting and inferring Tn5 sites
 
@@ -737,10 +739,16 @@ chr1	10001	10002	SRR14103347.31445403/1	1	+
 
 #### Smooth signal using known Tn5 dimer width
 
-The final step is to center the signal over the 5' end of the read that represents the Tn5 transposase binding event. This will provide us with regions of the genome that are occupied by Tn5 which requires a [minimal ~40bp accessible region to cleave DNA]([figures/tn5_biology.png](https://genomebiology.biomedcentral.com/articles/10.1186/gb-2010-11-12-r119)). The window around the Tn5 cut size also helps to smooth the sparse cut site signal.
+The final step is to center the signal over the 5' end of the read that represents the Tn5 transposase binding event. This will provide us with regions of the genome that are occupied by Tn5 which requires a [minimal ~40bp accessible region to cleave DNA]([figures/tn5_biology.png](https://genomebiology.biomedcentral.com/articles/10.1186/gb-2010-11-12-r119)) (figure 10).
 
 ![Tn5 Width](figures/tn5_biology.png)
 <figcaption align = "center"><i>Figure 10. Figure 4 from Adey 2010 et al. This figure shows that Tn5 has an approximate size of 38 bp between cut sites.</i></figcaption>
+</p>
+
+The window around the Tn5 cut size also helps to smooth the sparse cut site signal (figure 11).
+
+![tn5 smoothing](figures/tn5_signal_smoothing.png)
+<figcaption align = "center"><i>Figure 11. Tn5 cut site smoothing using different window sizes of 1 bp, 20 bp, 50 bp, and 80 bp.</i></figcaption>
 </p>
 
 Example code:
@@ -864,7 +872,7 @@ You can get the number of mapped reads from the `.bam` file used as input to the
 
 ##### Calculate the scale factor
 
-The scale factor is equal to each count divided by the mapped reads. Since `bedtools genomecov -scale` uses multiplication to apply to each value, we find the value 
+The scale factor is equal to each count divided by the mapped reads. Since `bedtools genomecov -scale` uses multiplication to apply to each value, we find the scale factor where,
 
 $$scale\ factor\ =\ (\frac{1}{\#\ of\ mapped\ reads})*20,000,000$$
 
@@ -976,17 +984,17 @@ rm ${bedgraph}
 
 ### Average biological replicate bigwig files
 
-If your experiments include multiple biological replicates for the same condition, you can average the normalized signal using `maxatac average`. The detailed instructions about using `maxatac average` are found in the [readme](average.md).
+If your experiments include multiple biological replicates for the same condition, you can average the normalized signal using `maxatac average`. The detailed instructions about using `maxatac average` are found on the [average wiki page](https://github.com/MiraldiLab/maxATAC/wiki/average) and [readme](https://github.com/MiraldiLab/maxATAC/blob/main/docs/readme/average.md#Average).
 
 Example command:
 
 ```bash
-maxatac average --bigwigs bio.rep1.bigwig bio.rep2.bigwig --prefix IMR-90
+maxatac average --bigwigs SRX10474876_Tn5_slop20_blacklisted.bw SRX10474877_Tn5_slop20_blacklisted.bw --prefix IMR-90
 ```
 
 ### Min-max normalize the signal tracks
 
-Detailed instruction about min-max normalization implemented by maxATAC is documented in the [normalization readme](normalization.md).
+Detailed instruction about min-max normalization implemented by maxATAC is documented on the [normalize wiki page](https://github.com/MiraldiLab/maxATAC/wiki/normalize) and [readme](https://github.com/MiraldiLab/maxATAC/blob/main/docs/readme/normalize.md#Normalize).
 
 Example command:
 

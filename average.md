@@ -4,19 +4,9 @@
 
 ## Overview
 
-In many experimental protocols, you will have biological replicates. For the maxATAC publication, we had multiple biological replicates available for our ATAC-seq data from transformed cell lines such as GM12878. We aggregate the signal across replicates using the average signal at 1bp resolution. Each chromosome is processed in parallel to improve speed.
+In many experimental protocols, you will have biological replicates. For the maxATAC publication, we had multiple biological replicates available for our ATAC-seq data from transformed cell lines such as GM12878. We aggregate the signal across replicates using the average signal at 1bp resolution.
 
 The `maxatac average` function uses [`pybigwig`](https://github.com/deeptools/pyBigWig#a-note-on-coordinates) to average the signal across multiple input `.bigwig` files. This function is not specific to ATAC-seq and can be used to average the signal across multiple `.bigwig` files from any experimental source.
-
-## Tutorial
-
-These instructions assume you are using the hg38 genome. If you are not, then you are out of luck.
-
-You will need at least two bigwig files as input. The other required piece of information is the name you want to use as the output bigwig filename.
-
-For this example, we will use the IMR-90 cell line which has two biological replicates: SRX10474876 and SRX10474877. These data can be found in the maxATAC testing data repository for the average function.
-
-We currently do not test the `.bigwig` files to make sure that they contain the same chromosomes sets that want to be averaged. Therefore, you have to make sure the chromosomes that you want to average are found in both `.bigwig` files. 
 
 ### Required flags
 
@@ -28,6 +18,16 @@ There are two required flags.
 ### Optional flags
 
 There are 5 optional flags described in more detail in the [average readme](https://github.com/MiraldiLab/maxATAC/blob/main/docs/readme/average.md#Average). The optional flags allow for filtering of chromosomes and usages of custom chromosome sizes files.
+
+## Tutorial
+
+These instructions assume you are using the hg38 genome. If you are not, then you are out of luck.
+
+You will need at least two bigwig files as input. The other required piece of information is the name you want to use as the output bigwig filename.
+
+For this example, we will use the IMR-90 cell line which has two biological replicates: SRX10474876 and SRX10474877. These data can be found in the maxATAC testing data repository for the average function.
+
+We currently do not test the `.bigwig` files to make sure that they contain the same chromosomes sets that want to be averaged. Therefore, you have to make sure the chromosomes that you want to average are found in both `.bigwig` files. 
 
 ### Averaging two biological replicates
 
