@@ -921,7 +921,7 @@ chr1	793220	793243	0.604012
 The following code uses the read-depth normalized `.bedgraph` file of Tn5 count as input:
 
 ```bash
-bedGraphToBigWig SRR14103347_Tn5_slop20_blacklisted_RP20M.bedgraph /data/miraldiLab/databank/genome_inf/hg38/hg38.chrom.sizes SRR14103347_Tn5_slop20_blacklisted_RP20M.bw
+bedGraphToBigWig SRR14103347_Tn5_slop20_blacklisted_RP20M.bedgraph hg38.chrom.sizes SRR14103347_Tn5_slop20_blacklisted_RP20M.bw
 ```
 
 This represents the same information in the `.bedgraph` file, but in a more compressed and disk friendly format.
@@ -997,6 +997,24 @@ maxatac normalize --signal GM12878_RP20M.bw --prefix GM12878 --output ./test --m
 ___
 
 ## Calling peaks with `macs2`
+
+We use `macs2` to identify regions of the genome that are enriched for signal compared to background, these regions are called "peaks" (islands, windows, hotspots). The peaks represent a binary label that is used to identify the enriched regions. Peak calling can be accomplished by many types of software, and the peaks themselves can be refined using additional downstream analysis. This is our approach for finding regions of the genome with high Tn5 cut site signal compared to background.
+
+### Preparing the `macs2` inputs
+
+Depending on your experimental design, `macs2` can be used with biological replicates as inputs in addition to a control group. We do not use a control input when calling peaks.
+
+We will input the [SRR14103347_Tn5_slop20_blacklisted.bed](#generating-tn5-cut-site-signal-tracks-filtered-bam-to-bigwig) file. This bed file has been filtered, PCR deduplicated, converted to Tn5 cut sites, and had blacklisted regions removed.
+
+### Tn5 specific settings for `macs2`
+
+The `macs2` software has many parameters and settings that can be used to tune peak calling. We will take advantage of the `--shift`, `--ext_size`, and `-bed` input parameters.
+
+Example command:
+
+```bash
+macs2 callpeaks -i -n --shift 0 --ext_size 40
+```
 
 ___
 
