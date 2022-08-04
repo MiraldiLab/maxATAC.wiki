@@ -1,4 +1,4 @@
-# Averaging the signal from multiple bigwigs
+# Averaging the signal from multiple `.bigwig` files
 
 ![maxatac average schematic](figures/maxatac_average_schematic.png)
 
@@ -21,7 +21,7 @@ There are 5 optional flags described in more detail in the [average readme](http
 
 ## Tutorial
 
-These instructions assume you are using the hg38 genome. If you are not, then you are out of luck.
+These instructions assume you are using the hg38 genome.
 
 You will need at least two bigwig files as input. The other required piece of information is the name you want to use as the output bigwig filename.
 
@@ -38,7 +38,7 @@ For example, if you have two biological replicates for ATAC-seq data, you can av
 We will use the maxATAC [testing data]() for the average function as practice.
 
 ```bash
-maxatac average -i SRX10474876_Tn5_slop20_blacklisted.bw SRX10474877_Tn5_slop20_blacklisted.bw -o ./IMR-90_bio_rep_average -n IMR-90_Tn5_slop20
+maxatac average -i SRX10474876_Tn5_slop20_blacklisted.bw SRX10474877_Tn5_slop20_blacklisted.bw -o ./IMR-90_bio_rep_average -n IMR-90_all_chrom.bw
 ```
 
 A truncated version of the output is shown below. The first few dozen lines print the parameters, filenames, and chromosomes that will be output. The last lines print progress information about the current chromosome being processed. It took ~18 minutes to run this function on a 2019 2.6 GHz 6-core Macbook with 16 GB of memory.
@@ -157,3 +157,20 @@ If you want to use custom chromosomes sizes that are specific to your reference 
 ```bash
 maxatac average -i SRX10474876_Tn5_slop20_blacklisted.bw SRX10474877_Tn5_slop20_blacklisted.bw -n IMR-90 -o ./test -c chrY -cs hg38.custom.chrom.sizes
 ```
+
+## Tests
+
+There are currently three tests that are available for `maxatac average`. The tests are three variations on averaging based on different chromosomes sets. They use the data presented in the tutorial.
+
+### Inputs
+
+The inputs are located in the `/data/average_data` directory.
+
+* `SRX10474876_Tn5_slop20_blacklisted.bw`
+* `SRX10474877_Tn5_slop20_blacklisted.bw`
+
+### Test description
+
+1) `test_average_single_chrom()`: Tests whether two files can be averaged together and output results for only `chr22`. Run if you want to check whether there is an issue with the most basic requirements to run `maxatac average`.
+2) `test_average_multi_chrom()`: Tests whether two files can be averaged together and output only results for `chr22` and `chr3`. Run if you want to check whether there is an issue with writing multiple chromosomes to a bigwig.
+3) `test_average_all_chrom()`: Tests whether two files can be averaged together for all chromosomes. Run if you want to test a full chromosome set or test parallel processing functionality.
